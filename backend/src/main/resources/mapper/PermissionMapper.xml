@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.simon.agentcraft.security.rbac.mapper.PermissionMapper">
+
+    <!-- 查询指定资源类型的权限 -->
+    <select id="selectByResourceType" resultType="com.simon.agentcraft.security.rbac.entity.Permission">
+        SELECT *
+        FROM sys_permission
+        WHERE resource_type = #{resourceType}
+          AND deleted = 0
+          AND status = 1
+        ORDER BY sort_order, id
+    </select>
+
+</mapper>

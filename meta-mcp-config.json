@@ -1,0 +1,48 @@
+{
+  "name": "AgentCraft-Claw MCP Server",
+  "version": "1.0.0",
+  "transport": "stdio",
+  "endpoint": "http://localhost:8080/api/mcp",
+  "tools": [
+    {
+      "name": "knowledge_search",
+      "description": "在 AgentCraft-Claw 知识库中进行语义检索，返回与问题相关的文档片段及来源。",
+      "parameters": {
+        "query": { "type": "string", "description": "检索问题" },
+        "kbIds": { "type": "array", "items": "integer", "description": "可选的知识库 ID 列表" },
+        "topK": { "type": "integer", "description": "返回结果数量" }
+      }
+    },
+    {
+      "name": "keyword_search",
+      "description": "在知识库中使用 BM25 + 中文分词进行关键词检索。",
+      "parameters": {
+        "query": { "type": "string", "description": "检索关键词" },
+        "category": { "type": "string", "description": "可选的文档分类过滤" },
+        "topK": { "type": "integer", "description": "返回结果数量" }
+      }
+    },
+    {
+      "name": "web_search",
+      "description": "使用 Tavily 进行实时联网搜索，补充知识库之外的最新信息。",
+      "parameters": {
+        "query": { "type": "string", "description": "搜索问题" }
+      }
+    },
+    {
+      "name": "recall_memory",
+      "description": "召回当前用户的历史记忆与偏好。",
+      "parameters": {
+        "userId": { "type": "string", "description": "用户 ID" }
+      }
+    },
+    {
+      "name": "store_memory",
+      "description": "存储用户显式记忆（偏好、禁忌、昵称等）。",
+      "parameters": {
+        "userId": { "type": "string", "description": "用户 ID" },
+        "content": { "type": "string", "description": "记忆内容" }
+      }
+    }
+  ]
+}

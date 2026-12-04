@@ -1,0 +1,18 @@
+apiVersion: v2
+name: agentcraft-claw
+description: AgentCraft-Claw - 基于 RAG 架构的 Agentic 智能知识系统
+version: 0.4.0
+appVersion: "0.4.0"
+kubeVersion: ">=1.25.0-0"
+keywords:
+  - agentic
+  - rag
+  - ai
+  - knowledge-base
+home: https://github.com/simon/agentcraft-claw
+maintainers:
+  - name: AgentCraft Team
+    email: dev@agentcraft.claw
+sources:
+  - https://github.com/simon/agentcraft-claw
+engine: gotpl

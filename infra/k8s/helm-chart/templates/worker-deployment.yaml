@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agentcraft.worker.name" . }}
+  labels:
+    {{- include "agentcraft.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  {{- if not .Values.keda.enabled }}
+  replicas: {{ .Values.replicaCount.worker }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "agentcraft.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        {{- include "agentcraft.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "agentcraft.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: worker
+          image: "{{ .Values.image.worker.repository }}:{{ .Values.image.worker.tag }}"
+          imagePullPolicy: {{ .Values.image.worker.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "worker"
+            - name: MYSQL_HOST
+              value: {{ .Values.env.mysqlHost | quote }}
+            - name: MYSQL_PORT
+              value: {{ .Values.env.mysqlPort | quote }}
+            - name: MYSQL_DATABASE
+              value: {{ .Values.env.mysqlDatabase | quote }}
+            - name: REDIS_HOST
+              value: {{ .Values.env.redisHost | quote }}
+            - name: REDIS_PORT
+              value: {{ .Values.env.redisPort | quote }}
+            - name: MILVUS_HOST
+              value: {{ .Values.env.milvusHost | quote }}
+            - name: MILVUS_PORT
+              value: {{ .Values.env.milvusPort | quote }}
+            - name: RABBITMQ_HOST
+              value: {{ .Values.env.rabbitmqHost | quote }}
+            - name: RABBITMQ_PORT
+              value: {{ .Values.env.rabbitmqPort | quote }}
+            - name: RABBITMQ_VHOST
+              value: {{ .Values.env.rabbitmqVhost | quote }}
+            - name: APP_LOG_LEVEL
+              value: {{ .Values.env.logLevel | quote }}
+            - name: AI_SERVICE_GRPC_HOST
+              value: {{ .Values.env.grpcHost | quote }}
+            - name: AI_SERVICE_GRPC_PORT
+              value: {{ .Values.env.grpcPort | quote }}
+            - name: NEO4J_URI
+              value: {{ .Values.env.neo4jUri | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          envFrom:
+            - configMapRef:
+                name: {{ include "agentcraft.fullname" . }}-config
+            - secretRef:
+                name: {{ include "agentcraft.fullname" . }}-secret
+          resources:
+            {{- toYaml .Values.resources.worker | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 15"]
+      terminationGracePeriodSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.rollingUpdate.maxUnavailable }}

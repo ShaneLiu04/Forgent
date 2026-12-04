@@ -1,0 +1,182 @@
+# ============================================================
+# 测试环境配置
+# 用于 @SpringBootTest / @AutoConfigureMockMvc 集成测试
+# ============================================================
+
+spring:
+  config:
+    activate:
+      on-profile: test
+
+  # 使用 H2 内存数据库，避免依赖外部 MySQL
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  # 关闭 Redis 自动配置（使用 NoOp）
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      database: 1
+
+  # 显式初始化 H2 测试库表结构
+  sql:
+    init:
+      schema-locations: classpath:schema.sql
+      mode: always
+
+  # 关闭 Spring AI 自动配置，避免真实调用 LLM
+  ai:
+    openai:
+      api-key: test-api-key
+      base-url: http://localhost:9999
+      chat:
+        options:
+          model: test-model
+      embedding:
+        options:
+          model: test-embedding
+          dimensions: 1024
+
+  # 文件上传
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+# 覆盖 application.yml 中的环境变量占位符，避免测试启动失败
+llm:
+  api-key: test-api-key
+  base-url: http://localhost:9999
+
+# MyBatis-Plus：H2 模式下关闭逻辑删除以简化测试
+mybatis-plus:
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# MinIO：测试环境不使用真实连接
+minio:
+  endpoint: http://localhost:9000
+  access-key: test
+  secret-key: test
+  bucket-name: test
+
+# Milvus：测试环境不使用真实连接
+milvus:
+  host: localhost
+  port: 19530
+  collection-name: test_knowledge
+  dimension: 1024
+
+# JWT：固定测试密钥
+jwt:
+  secret: this-is-a-test-secret-key-with-at-least-32-bytes
+  expiration: 86400000
+  refresh-expiration: 604800000
+
+# Actuator：禁用 Redis 健康检查（测试环境无 Redis 服务）
+management:
+  health:
+    redis:
+      enabled: false
+    neo4j:
+      enabled: false
+    ldap:
+      enabled: false
+    mail:
+      enabled: false
+    rabbit:
+      enabled: false
+
+# 日志
+logging:
+  level:
+    com.simon.agentcraft: INFO
+    org.springframework.security: TRACE
+    org.springframework.security.web.FilterChainProxy: TRACE
+
+# 关闭语义护栏，避免测试启动时连接 Embedding 服务超时
+guardrail:
+  semantic:
+    enabled: false
+
+# TechBlogHub：测试环境配置
+tech-blog:
+  minio:
+    bucket: test-tech-blog-sites
+  crawl:
+    request-interval-ms: 0
+    max-retries: 1
+  playwright:
+    enabled: false
+  url-whitelist:
+    - "example.com"
+    - "anthropic.com"
+  reviewer:
+    threshold: 0.85
+    max-retries: 2
+  index:
+    auto-init: false
+
+# 告警通道：测试环境默认全部关闭
+agentcraft:
+  bootstrap:
+    admin:
+      enabled: false
+  security:
+    alert-webhook-token: test-alert-token-for-integration
+    token-revocation:
+      enabled: false
+  openclaw:
+    api-key: test-openclaw-key
+  api-key:
+    enabled: true
+  alert:
+    email:
+      enabled: false
+    dingtalk:
+      enabled: false
+    wechat-work:
+      enabled: false
+    feishu:
+      enabled: false
+    sms:
+      enabled: false
+
+# 实时协作：测试环境默认关闭
+collaboration:
+  enabled: false
+  persist-interval-seconds: 5
+  max-users-per-room: 5
+
+# TTS：测试环境默认关闭
+tts:
+  enabled: false
+  default-engine: edge
+  default-voice: zh-CN-XiaoxiaoNeural
+  cache-hours: 1
+  max-text-length: 5000
+  edge:
+    endpoint: http://localhost:9999/tts
+  cosy:
+    api-key: test-cosy-key
+  dashscope:
+    api-key: test-dashscope-key
+
+# 水印：测试环境默认关闭
+watermark:
+  enabled: false
+  text:
+    strength: 50
+  image:
+    python-service-url: http://localhost:9999
+  c2pa:
+    enabled: false
+    python-service-url: http://localhost:9999

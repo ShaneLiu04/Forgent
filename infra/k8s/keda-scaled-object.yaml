@@ -1,0 +1,20 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: agentcraft-worker-keda
+spec:
+  scaleTargetRef:
+    name: agentcraft-worker
+  pollingInterval: 30
+  cooldownPeriod: 300
+  minReplicaCount: 1
+  maxReplicaCount: 50
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        queueName: document.parse.queue
+        mode: QueueLength
+        value: "10"
+      authenticationRef:
+        name: rabbitmq-trigger-auth

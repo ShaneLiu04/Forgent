@@ -1,0 +1,19 @@
+# Worker 进程 Dockerfile
+# 基于 agentcraft-backend:builder 镜像
+# 只启动消息消费者，不启动 HTTP 服务
+
+FROM agentcraft-backend:builder
+
+LABEL maintainer="AgentCraft-Claw"
+LABEL description="AgentCraft-Claw Worker 进程 - 负责文档解析、TechBlogHub 抓取、RAG 异步处理"
+
+WORKDIR /app
+
+# 复制构建好的 JAR 文件
+COPY target/*.jar app.jar
+
+# 不需要暴露 HTTP 端口（Worker 只消费消息）
+# EXPOSE 指令已省略
+
+# 启动命令：使用 worker profile
+ENTRYPOINT ["java", "-jar", "-Dspring.profiles.active=worker", "app.jar"]

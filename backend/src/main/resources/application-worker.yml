@@ -1,0 +1,129 @@
+spring:
+  application:
+    name: AgentCraft-Claw-Worker
+  main:
+    web-application-type: none
+
+  # RabbitMQ 配置
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        concurrency: 5
+        max-concurrency: 10
+        prefetch: 50
+        default-requeue-rejected: false
+
+  # 数据库配置（与主应用一致）
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:agentcraft}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      leak-detection-threshold: 60000
+
+  # Redis 配置（与主应用一致）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 10000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-wait: -1ms
+          max-idle: 8
+          min-idle: 0
+
+  # 禁用 Security 自动配置（Worker 模式不需要）
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration
+
+server:
+  port: -1
+
+# MyBatis-Plus 配置（与主应用一致）
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.simon.agentcraft.entity
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+
+# Milvus 配置（与主应用一致）
+milvus:
+  host: ${MILVUS_HOST:127.0.0.1}
+  port: ${MILVUS_PORT:19530}
+  collection-name: ${MILVUS_COLLECTION:agentcraft_knowledge}
+  dimension: 1024
+
+# MinIO 配置（与主应用一致）
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket-name: ${MINIO_BUCKET:agentcraft}
+
+# 本地文件上传配置（与主应用一致）
+upload:
+  path: uploads
+
+# LLM 配置（与主应用一致）
+llm:
+  base-url: https://dashscope.aliyuncs.com/compatible-mode
+  api-key: ${BAILIAN_API_KEY}
+  model: qwen-plus
+  embedding-model: text-embedding-v3
+  timeout: 60
+
+# TechBlogHub 配置（与主应用一致）
+tech-blog:
+  minio:
+    bucket: ${TECH_BLOG_MINIO_BUCKET:tech-blog-sites}
+  crawl:
+    request-interval-ms: ${TECH_BLOG_REQUEST_INTERVAL_MS:3000}
+    max-retries: ${TECH_BLOG_MAX_RETRIES:3}
+    user-agent-pool:
+      - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+  playwright:
+    enabled: ${TECH_BLOG_PLAYWRIGHT_ENABLED:false}
+    timeout-ms: 30000
+    wait-until: networkidle
+  url-whitelist:
+    - "anthropic.com"
+    - "openai.com"
+    - "deepmind.google"
+    - "ai.meta.com"
+    - "blog.google"
+    - "research.google"
+  reviewer:
+    threshold: ${TECH_BLOG_REVIEWER_THRESHOLD:0.85}
+    max-retries: 2
+
+# 日志配置
+logging:
+  level:
+    com.simon.agentcraft: ${APP_LOG_LEVEL:INFO}
+    org.springframework.amqp: ${AMQP_LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"

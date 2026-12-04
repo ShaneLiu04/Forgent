@@ -1,0 +1,44 @@
+appId: com.simon.agentcraft-claw
+productName: AgentCraft-Claw
+buildVersion: 0.0.1
+copyright: Copyright © 2026 AgentCraft-Claw Contributors
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+extraResources:
+  - from: ../docker-compose.yml
+    to: docker-compose.yml
+  - from: ../.env.example
+    to: .env.example
+  - from: ../backend
+    to: backend
+    filter:
+      - '!target/**'
+      - '!**/node_modules/**'
+      - '!**/.git/**'
+  - from: ../frontend
+    to: frontend
+    filter:
+      - '!dist/**'
+      - '!node_modules/**'
+      - '!**/.git/**'
+  - from: ../docs/agentcraft.sql
+    to: docs/agentcraft.sql
+  - from: ../infra
+    to: infra
+    filter:
+      - '!**/.git/**'
+asarUnpack:
+  - out/main/**
+win:
+  target: nsis
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AgentCraft-Claw
+publish: null

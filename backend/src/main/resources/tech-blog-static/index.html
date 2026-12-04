@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>TechBlogHub - 离线技术博客</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/highlight.min.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📚%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <div class="fluid-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+  <div id="app">
+    <header class="site-header glass">
+      <div class="brand">
+        <span class="brand-icon">📚</span>
+        <div>
+          <h1>TechBlogHub</h1>
+          <p>AI 大厂技术博客离线知识库</p>
+        </div>
+      </div>
+      <nav>
+        <a href="index.html" class="active">首页</a>
+        <a href="search.html">搜索</a>
+      </nav>
+    </header>
+    <main class="container">
+      <section class="hero glass">
+        <h2 id="total-count">加载中...</h2>
+        <p id="generated-at"></p>
+      </section>
+      <section class="filters glass">
+        <div class="filter-group">
+          <span class="filter-label">来源</span>
+          <div id="source-filters"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">标签</span>
+          <div id="tag-cloud"></div>
+        </div>
+        <div class="filter-group sort-group">
+          <span class="filter-label">排序</span>
+          <select id="sort-select" class="glass-select">
+            <option value="publishDate_desc">最新发布</option>
+            <option value="publishDate_asc">最早发布</option>
+            <option value="readingTimeMinutes_asc">阅读时长（短→长）</option>
+            <option value="readingTimeMinutes_desc">阅读时长（长→短）</option>
+            <option value="titleZh_asc">标题（A→Z）</option>
+          </select>
+        </div>
+      </section>
+      <section id="article-list" class="article-list"></section>
+    </main>
+    <footer class="site-footer glass">
+      <p>由 AgentCraft-Claw TechBlogHub 生成 · 离线可用</p>
+    </footer>
+  </div>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>app.renderHome();</script>
+</body>
+</html>

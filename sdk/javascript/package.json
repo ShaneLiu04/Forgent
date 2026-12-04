@@ -1,0 +1,23 @@
+{
+  "name": "agentcraft-sdk",
+  "version": "1.0.0",
+  "description": "AgentCraft-Claw JavaScript SDK - Agentic RAG 知识系统客户端",
+  "main": "agentcraft-sdk.js",
+  "module": "agentcraft-sdk.js",
+  "types": "agentcraft-sdk.d.ts",
+  "scripts": {
+    "test": "echo 'Error: no test specified' && exit 1"
+  },
+  "keywords": [
+    "agentcraft",
+    "rag",
+    "ai",
+    "sdk",
+    "knowledge-base"
+  ],
+  "author": "AgentCraft Team",
+  "license": "PolyForm-Strict-1.0.0",
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

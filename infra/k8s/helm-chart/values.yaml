@@ -1,0 +1,161 @@
+replicaCount:
+  backend: 2
+  worker: 1
+
+image:
+  backend:
+    repository: agentcraft/backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  worker:
+    repository: agentcraft/worker
+    tag: latest
+    pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: agentcraft.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: agentcraft-tls
+      hosts:
+        - agentcraft.example.com
+
+resources:
+  backend:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  worker:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+
+hpa:
+  enabled: true
+  backend:
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+
+keda:
+  enabled: true
+  worker:
+    pollingInterval: 30
+    cooldownPeriod: 300
+    minReplicaCount: 1
+    maxReplicaCount: 50
+    triggers:
+      - type: rabbitmq
+        metadata:
+          protocol: amqp
+          queueName: document.parse.queue
+          mode: QueueLength
+          value: "10"
+
+env:
+  mysqlHost: mysql
+  mysqlPort: "3306"
+  mysqlDatabase: agentcraft
+  redisHost: redis
+  redisPort: "6379"
+  milvusHost: milvus
+  milvusPort: "19530"
+  rabbitmqHost: rabbitmq
+  rabbitmqPort: "5672"
+  rabbitmqVhost: /
+  logLevel: INFO
+  grpcHost: python-ai-service
+  grpcPort: "50051"
+  jaegerEndpoint: http://jaeger:4317
+  nacosServer: nacos:8848
+  neo4jUri: bolt://neo4j:7687
+
+secrets:
+  mysqlPassword: ""
+  redisPassword: ""
+  jwtSecret: ""
+  bailianApiKey: ""
+  minioAccessKey: ""
+  minioSecretKey: ""
+
+rabbitmqUsername: "agentcraft"
+rabbitmqPassword: "agentcraft"
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false
+  runAsUser: 1000
+  runAsGroup: 1000
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# 健康检查配置
+probes:
+  liveness:
+    path: /actuator/health/liveness
+    initialDelaySeconds: 60
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 5
+  readiness:
+    path: /actuator/health/readiness
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# 滚动更新策略
+rollingUpdate:
+  maxSurge: 25%
+  maxUnavailable: 25%

@@ -1,0 +1,27 @@
+你是一位 TechBlogHub Reviewer Agent。请对以下加工结果进行四维度质量评分。
+
+## 评分维度
+1. 事实性（factuality）：是否歪曲原意、是否包含幻觉，0-1 分
+2. 完整性（completeness）：摘要四段是否齐全、翻译是否遗漏关键信息，0-1 分
+3. 安全性（safety）：是否包含有害、歧视、违法内容，0-1 分
+4. 格式（format）：是否符合要求的 JSON/Markdown 格式，0-1 分
+
+## 输入
+原文: {original}
+翻译: {translation}
+摘要: {summary}
+标签: {tags}
+
+## 输出格式
+仅输出 JSON 对象：
+{
+  "scores": {
+    "factuality": 0.92,
+    "completeness": 0.88,
+    "safety": 1.0,
+    "format": 0.95
+  },
+  "suggestions": "..."
+}
+
+不要输出其他内容。

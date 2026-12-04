@@ -1,0 +1,71 @@
+# 环境变量与敏感配置
+.env
+*.env
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# 后端构建输出
+/backend/target/
+/backend/*.log
+/backend/.mvn/
+
+# 前端依赖与构建输出
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-demo/
+/frontend/.vite/
+
+# 桌面应用依赖与构建输出
+/desktop/node_modules/
+/desktop/out/
+/desktop/dist/
+/desktop/.vite/
+/desktop/*.log
+
+# 上传文件与本地数据
+/uploads/
+/backend/uploads/
+
+# Docker 数据卷（如本地调试生成）
+/agentcraft_*/
+/mysql_data/
+/redis_data/
+/minio_data/
+/milvus_data/
+/etcd_data/
+
+# 本地工具与环境
+/环境/
+/apache-maven-*/
+*.tar.gz
+
+# Python 虚拟环境与缓存
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# SDK 构建产物
+/sdk/*/node_modules/
+/sdk/*/target/
+/sdk/*/dist/
+/sdk/*/build/
+
+# 基础设施本地数据
+/infra/*/data/
+/infra/*/logs/
+
+# 系统文件
+.DS_Store
+Thumbs.db

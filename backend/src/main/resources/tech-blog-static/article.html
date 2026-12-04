@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>文章 - TechBlogHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/highlight.min.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📚%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <div class="fluid-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+  <div id="app">
+    <header class="site-header glass">
+      <div class="brand">
+        <span class="brand-icon">📚</span>
+        <div>
+          <h1>TechBlogHub</h1>
+          <p>AI 大厂技术博客离线知识库</p>
+        </div>
+      </div>
+      <nav>
+        <a href="index.html">首页</a>
+        <a href="search.html">搜索</a>
+      </nav>
+    </header>
+    <main class="container article-layout">
+      <aside id="toc" class="toc glass">
+        <h3>目录</h3>
+        <div id="toc-content">暂无目录</div>
+      </aside>
+      <article id="article-main" class="article-main glass"></article>
+    </main>
+    <footer class="site-footer glass">
+      <p>由 AgentCraft-Claw TechBlogHub 生成 · 离线可用</p>
+    </footer>
+  </div>
+  <div class="progress-bar" id="progress-bar"></div>
+  <script src="js/highlight.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>app.renderArticle();</script>
+</body>
+</html>

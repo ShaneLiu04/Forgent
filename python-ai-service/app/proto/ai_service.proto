@@ -1,0 +1,78 @@
+// AgentCraft-Claw Java 后端与 python-ai-service 之间的唯一契约。
+// 修改后必须同步复制到 python-ai-service/app/proto/ai_service.proto 并重新生成 *_pb2*.py，
+// CI 中的 proto-sync 步骤会比较两份文件。
+syntax = "proto3";
+
+package ai_service;
+
+option java_multiple_files = false;
+option java_package = "com.simon.agentcraft.grpc";
+option java_outer_classname = "AiServiceProto";
+
+service AiService {
+  rpc Embed (EmbedRequest) returns (EmbedResponse);
+  rpc Rerank (RerankRequest) returns (RerankResponse);
+  rpc Ocr (OcrRequest) returns (OcrResponse);
+  rpc SafetyCheck (SafetyCheckRequest) returns (SafetyCheckResponse);
+  rpc HealthCheck (HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message EmbedRequest {
+  repeated string texts = 1;
+  string model = 2;
+}
+
+message EmbedResponse {
+  repeated Embedding embeddings = 1;
+  int32 dimensions = 2;
+}
+
+message Embedding {
+  repeated float values = 1;
+}
+
+message RerankRequest {
+  string query = 1;
+  repeated string documents = 2;
+  string model = 3;
+}
+
+message RerankResponse {
+  repeated float scores = 1;
+  repeated int32 ranked_indices = 2;
+}
+
+message OcrRequest {
+  bytes image_bytes = 1;
+  string language = 2;
+}
+
+message OcrResponse {
+  string text = 1;
+  float confidence = 2;
+  repeated Region regions = 3;
+}
+
+message Region {
+  string text = 1;
+  float confidence = 2;
+  repeated float bounding_box = 3;
+}
+
+message SafetyCheckRequest {
+  string text = 1;
+  string check_type = 2; // "input" | "output"
+}
+
+message SafetyCheckResponse {
+  bool is_safe = 1;
+  float risk_score = 2;
+  repeated string categories = 3;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  bool healthy = 1;
+  string version = 2;
+}

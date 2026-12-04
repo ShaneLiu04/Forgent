@@ -1,0 +1,76 @@
+# Micrometer 导出规则：Timer "a.b.c" → a_b_c_seconds_{sum,count,max}（单位秒）；Counter "x.y" → x_y_total。
+# 阈值一律以秒为单位。
+groups:
+  - name: agentcraft-claw
+    rules:
+      - alert: AgentCraftHighRetrievalLatency
+        expr: sum(rate(rag_retrieval_duration_seconds_sum[5m])) / sum(rate(rag_retrieval_duration_seconds_count[5m])) > 2
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AgentCraft RAG 检索延迟过高"
+          description: "过去 5 分钟 RAG 平均检索延迟超过 2 秒，请检查向量数据库与重排序服务。"
+
+      - alert: AgentCraftHighFirstTokenLatency
+        expr: sum(rate(llm_first_token_latency_seconds_sum[5m])) / sum(rate(llm_first_token_latency_seconds_count[5m])) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AgentCraft LLM 首 token 延迟过高"
+          description: "过去 5 分钟 LLM 首 token 平均延迟超过 5 秒，请检查模型服务可用性。"
+
+      - alert: AgentCraftHighLlmGenerationLatency
+        expr: sum(rate(llm_generation_duration_seconds_sum[5m])) / sum(rate(llm_generation_duration_seconds_count[5m])) > 30
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AgentCraft LLM 生成延迟过高"
+          description: "过去 5 分钟 LLM 完整生成平均延迟超过 30 秒，请检查模型负载或上下文长度。"
+
+      - alert: AgentCraftDocumentProcessingFailing
+        expr: sum(increase(document_process_duration_seconds_count{status="failed"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AgentCraft 文档处理失败"
+          description: "检测到知识库文档处理失败，请检查文件解析、嵌入模型与向量库连接。"
+
+      - alert: AgentCraftReflectionFailing
+        expr: sum(rate(rag_reflection_total{passed="false"}[5m])) / clamp_min(sum(rate(rag_reflection_total[5m])), 1e-9) > 0.3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AgentCraft 反思校验频繁失败"
+          description: "过去 5 分钟 RAG 反思校验失败占比超过 30%，可能存在检索质量或提示词问题。"
+
+      - alert: AgentCraftHighJvmHeapUsage
+        expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) * 100 > 85
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AgentCraft JVM 堆内存使用率过高"
+          description: "JVM 堆内存使用率超过 85%，请考虑扩容或排查内存泄漏。"
+
+      - alert: AgentCraftTechBlogCrawlFailing
+        expr: sum(increase(techblog_fetch_failed_total[5m])) > 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TechBlogHub 抓取失败"
+          description: "过去 5 分钟 TechBlogHub 抓取失败超过 3 次，请检查目标网站可用性与反爬策略。"
+
+      - alert: AgentCraftTechBlogExportSlow
+        expr: sum(rate(techblog_export_duration_seconds_sum[15m])) / sum(rate(techblog_export_duration_seconds_count[15m])) > 120
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TechBlogHub 站点导出过慢"
+          description: "TechBlogHub 离线站点导出平均耗时超过 2 分钟，请检查文章数量与 MinIO 连接。"

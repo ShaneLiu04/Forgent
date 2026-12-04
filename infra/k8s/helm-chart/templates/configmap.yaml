@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "agentcraft.fullname" . }}-config
+  labels:
+    {{- include "agentcraft.labels" . | nindent 4 }}
+data:
+  SPRING_APPLICATION_NAME: "AgentCraft-Claw"
+  # 日志级别
+  LOGGING_LEVEL_ROOT: {{ .Values.env.logLevel | quote }}
+  # 性能调优
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "50"
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "10"
+  # RabbitMQ 消费者配置
+  SPRING_RABBITMQ_LISTENER_SIMPLE_CONCURRENCY: "5"
+  SPRING_RABBITMQ_LISTENER_SIMPLE_MAX_CONCURRENCY: "10"
+  SPRING_RABBITMQ_LISTENER_SIMPLE_PREFETCH: "50"
+  # Actuator 配置
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus,metrics"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "when_authorized"
+  # 指标采集
+  MANAGEMENT_METRICS_TAGS_APPLICATION: "{{ include "agentcraft.fullname" . }}"
+  # 合规与水印默认关闭（按需开启）
+  COMPLIANCE_ENABLED: "false"
+  WATERMARK_ENABLED: "false"

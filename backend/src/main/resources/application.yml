@@ -1,0 +1,518 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: AgentCraft-Claw
+
+  # Spring AI 配置（OpenAI 兼容格式，接入阿里云百炼 DashScope）
+  ai:
+    openai:
+      api-key: ${BAILIAN_API_KEY}
+      base-url: https://dashscope.aliyuncs.com/compatible-mode
+      chat:
+        options:
+          model: qwen-plus
+          temperature: 0.7
+      embedding:
+        options:
+          model: text-embedding-v3
+          dimensions: 1024
+    mcp:
+      server:
+        enabled: true
+        name: AgentCraft-Claw MCP Server
+        version: 1.0.0
+        type: SYNC
+        instructions: 提供 AgentCraft-Claw agentic RAG 工具能力，支持 knowledge_search、keyword_search、web_search、recall_memory、store_memory、browser。
+
+  # 数据库配置
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:agentcraft}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:50}
+      minimum-idle: ${HIKARI_MIN_IDLE:10}
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      leak-detection-threshold: 60000
+
+  # Redis 配置
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 10000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-wait: -1ms
+          max-idle: 8
+          min-idle: 0
+
+  # RabbitMQ 配置
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        concurrency: 5
+        max-concurrency: 10
+        prefetch: 50
+
+  # 文件上传
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+
+  # Jackson 配置
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.simon.agentcraft.entity
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+#    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# MinIO 配置
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket-name: ${MINIO_BUCKET:agentcraft}
+
+# 本地文件上传配置（头像等文件直接存磁盘，不走 MinIO）
+upload:
+  path: uploads
+
+# Milvus 配置
+milvus:
+  host: ${MILVUS_HOST:127.0.0.1}
+  port: ${MILVUS_PORT:19530}
+  collection-name: ${MILVUS_COLLECTION:agentcraft_knowledge}
+  dimension: 1024
+
+# JWT 配置
+# 生产环境必须设置 JWT_SECRET 环境变量，长度 >= 32 字节。
+# 未设置时应用无法启动，防止使用默认弱密钥。
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 86400000  # 24小时 (毫秒)
+  refresh-expiration: 604800000  # 7天 (毫秒)
+
+# Actuator 配置（健康检查、指标暴露）
+management:
+  # 可选依赖未部署时不能拖垮整体健康状态（否则容器健康检查永远失败）
+  health:
+    ldap:
+      enabled: ${LDAP_HEALTH_ENABLED:false}
+    neo4j:
+      enabled: ${NEO4J_HEALTH_ENABLED:${GRAPHRAG_ENABLED:false}}
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+      show-components: always
+    prometheus:
+      enabled: true
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# 应用信息
+info:
+  app:
+    name: ${spring.application.name}
+    version: ${project.version:0.0.1-SNAPSHOT}
+    description: AgentCraft-Claw - Agentic RAG 知识智能问答系统
+
+# LLM 配置 (阿里云百炼 DashScope，兼容 OpenAI 接口格式)
+llm:
+  base-url: https://dashscope.aliyuncs.com/compatible-mode
+  api-key: ${BAILIAN_API_KEY}
+  model: qwen-plus
+  embedding-model: text-embedding-v3
+  timeout: 60
+  # LLM 调用韧性治理：熔断 / 限流 / 隔离 / 超时
+  resilience:
+    circuit-breaker:
+      failure-rate-threshold: 50          # 失败率阈值（%），达到后打开熔断
+      slow-call-rate-threshold: 80        # 慢调用比例阈值（%）
+      slow-call-duration-seconds: 10      # 慢调用判定时间
+      permitted-calls-in-half-open: 3     # 半开状态允许的探测调用数
+      wait-duration-open-seconds: 30      # 熔断打开后等待进入半开的时间
+      sliding-window-size: 100            # 统计滑动窗口大小
+    rate-limiter:
+      limit-for-period: 10                # 每个刷新周期允许的调用数
+      limit-refresh-period-seconds: 1     # 令牌刷新周期
+      timeout-duration-millis: 1000       # 等待获取令牌的最大时间
+    bulkhead:
+      max-concurrent-calls: 8             # 最大并发 LLM 调用数
+      max-wait-duration-millis: 2000      # 等待进入隔离的最大时间
+    time-limiter:
+      timeout-duration-seconds: 60        # 同步调用最大等待时间
+
+  # LLM 模型成本定价（每千 Token，单位：CNY）
+  # 注意：当前 Token 计数为估算值（prompt.length/2, answer.length/2），未来接入真实 token 计数
+  cost:
+    models:
+      qwen-plus:
+        input-price: 0.0005
+        output-price: 0.0015
+      qwen-max:
+        input-price: 0.002
+        output-price: 0.006
+      gpt-4o:
+        input-price: 0.018
+        output-price: 0.054
+      text-embedding-v3:
+        input-price: 0.0001
+        output-price: 0.0
+    currency: CNY
+    alert-threshold: ${LLM_BUDGET_ALERT_THRESHOLD:0.80}
+
+# 分层模型路由（规划用大模型、执行用小模型），CraftEngine / HierarchicalModelStrategy 读取
+hierarchical-model:
+  enabled: ${HIERARCHICAL_MODEL_ENABLED:true}
+
+# 重排序配置 (阿里云 gte-rerank，无需 Python 服务)
+reranker:
+  api-url: https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank
+  model: gte-rerank
+
+agentcraft:
+  # 计费系统配置
+  billing:
+    enabled: ${BILLING_ENABLED:false}   # 默认关闭，不影响现有功能
+    default-currency: CNY
+    overage-multiplier: 2.0      # 超额单价倍数
+    quota-alert-threshold: 0.85  # 配额告警阈值
+    overage-strategy: WARN       # 超额策略：BLOCK/WARN/ALLOW_OVERAGE
+    model-prices:
+      qwen-plus:
+        input-price: 0.0005
+        output-price: 0.0015
+      qwen-max:
+        input-price: 0.002
+        output-price: 0.006
+      gpt-4o:
+        input-price: 0.018
+        output-price: 0.054
+    feature-prices:
+      rag_query: 0.01
+      knowledge_upload: 0.5
+      doc_parse: 0.2
+      web_search: 0.05
+      craft: 0.1
+      memory: 0.02
+  # 多租户配置
+  tenant:
+    enabled: ${TENANT_ENABLED:false}    # 默认关闭，支持渐进式启用
+    default-tenant-id: default
+    header-name: X-Tenant-Id
+    domain: agentcraft.com
+    white-list-tables: sys_user,sys_ai_config,sys_role,sys_permission,sys_role_permission,sys_user_role,sys_data_permission,sys_login_log,llm_usage_log,llm_budget,planner_evolution_log,subscription,billing_event
+  # 数据脱敏引擎配置
+  masking:
+    enabled: ${MASKING_ENABLED:true}
+    default-level: ${MASKING_DEFAULT_LEVEL:L2_API}
+    # 角色脱敏策略：ADMIN 不脱敏，USER 全掩码，AUDITOR 部分掩码
+    role-policies:
+      ADMIN: NONE
+      USER: FULL
+      AUDITOR: PARTIAL
+    # 自定义脱敏规则（管理员可配置）
+    rules:
+      phone:
+        pattern: "1[3-9]\\d{9}"
+        type: PARTIAL
+      id-card:
+        pattern: "\\d{17}[\\dXx]|\\d{15}"
+        type: PARTIAL
+      email:
+        pattern: "[\\w.-]+@[\\w.-]+\\.\\w+"
+        type: PARTIAL
+      bank-card:
+        pattern: "\\d{16,19}"
+        type: PARTIAL
+      password:
+        pattern: "(?i)(password|passwd|pwd|密钥|密码)"
+        type: HASH
+  web-search:
+    enabled: ${WEB_SEARCH_ENABLED:false}
+    tavily-endpoint: https://api.tavily.com/search
+    api-key: ${TAVILY_API_KEY:}
+    timeout: 30s
+  # 强化学习配置
+  rl:
+    enabled: ${AGENTCRAFT_RL_ENABLED:false}
+    learning-rate: 0.01
+    gamma: 0.99
+    lambda: 0.95
+    clip-epsilon: 0.2
+    epochs: 4
+    batch-size: 32
+    exploration-rate: 0.2
+    min-samples-for-training: 50
+    max-policy-table-size: 10000
+    checkpoint-path: ./rl-checkpoints
+    training-cron: "0 0 2 * * ?"
+    value-learning-rate: 0.005
+    entropy-coef: 0.01
+    max-advantage-clip: 10.0
+    default-state-value: 0.0
+    policy-smoothing: 0.9
+    # 奖励模型默认权重
+    reward:
+      success: 10.0
+      failure: -5.0
+      fewer-tools: 2.0
+      fast-completion: 1.0
+      good-feedback: 5.0
+      bad-feedback: -3.0
+      budget-exceeded: -10.0
+      safety-penalty: -8.0
+      source-coverage: 3.0
+      reviewer-score: 2.0
+  openclaw:
+    api-key: ${OPENCLAW_API_KEY:}
+    # 回调 HMAC 密钥；为空时不发送回调（拒绝使用任何内置默认值）
+    hmac-secret: ${OPENCLAW_HMAC_SECRET:}
+
+  # 安全基线
+  security:
+    # 生产环境（HTTPS）务必设为 true，令 Cookie 带 Secure 标记
+    cookie-secure: ${COOKIE_SECURE:false}
+    # 仅在内网/开发环境开放 Swagger UI 与 OpenAPI 文档
+    public-api-docs: ${PUBLIC_API_DOCS:false}
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+    # Alertmanager -> /api/internal/alerts/** 的 Bearer 令牌；为空时该入口一律 401
+    alert-webhook-token: ${ALERT_WEBHOOK_TOKEN:}
+    # Prometheus -> /actuator/prometheus 的 Bearer 令牌；为空时依赖网络隔离
+    metrics-token: ${METRICS_TOKEN:}
+    token-revocation:
+      enabled: true
+
+  # 首次启动管理员引导（不再在 SQL 中预置任何账号）
+  bootstrap:
+    admin:
+      enabled: true
+      username: ${AGENTCRAFT_ADMIN_USERNAME:admin}
+      password: ${AGENTCRAFT_ADMIN_PASSWORD:}
+
+  # 找回密码 / 绑定手机邮箱的验证码
+  verification:
+    ttl-minutes: 5
+    max-attempts: 5
+    resend-interval-seconds: 60
+    # 仅限本地开发：在日志中打印验证码。生产必须实现 VerificationCodeSender
+    dev-log-code: ${VERIFICATION_DEV_LOG_CODE:false}
+
+  # 实时协作配置（默认关闭）
+  collaboration:
+    enabled: ${COLLABORATION_ENABLED:false}
+    persist-interval-seconds: 30
+    max-users-per-room: 20
+    awareness-timeout-ms: 30000
+
+  # TTS 语音合成配置（默认关闭）
+  tts:
+    enabled: ${TTS_ENABLED:false}
+    default-engine: ${TTS_DEFAULT_ENGINE:edge}
+    default-voice: ${TTS_DEFAULT_VOICE:zh-CN-XiaoxiaoNeural}
+    default-format: mp3
+    cache-hours: 24
+    max-text-length: 5000
+    stream-buffer-size-kb: 64
+    edge:
+      endpoint: https://speech.platform.bing.com/consumer/speech/synthesize/readaloud
+    cosy:
+      api-key: ${COSYVOICE_API_KEY:}
+      model: cosyvoice-v1
+    dashscope:
+      api-key: ${DASHSCOPE_TTS_API_KEY:}
+      model: speech-synthesis
+
+  # 模型水印配置（默认关闭）
+  watermark:
+    enabled: ${WATERMARK_ENABLED:false}
+    text:
+      strength: 50
+    image:
+      python-service-url: ${WATERMARK_PYTHON_URL:http://localhost:5000}
+      alpha: 0.01
+      dwt-level: 2
+    c2pa:
+      enabled: ${C2PA_ENABLED:false}
+      cert-path: ${C2PA_CERT_PATH:}
+      cert-password: ${C2PA_CERT_PASSWORD:}
+      python-service-url: ${C2PA_PYTHON_URL:http://localhost:5000}
+
+  alert:
+    email:
+      enabled: ${ALERT_EMAIL_ENABLED:false}
+      smtp-host: ${ALERT_EMAIL_SMTP_HOST:}
+      smtp-port: ${ALERT_EMAIL_SMTP_PORT:587}
+      tls: ${ALERT_EMAIL_TLS:true}
+      from: ${ALERT_EMAIL_FROM:}
+      username: ${ALERT_EMAIL_USERNAME:}
+      password: ${ALERT_EMAIL_PASSWORD:}
+      to: ${ALERT_EMAIL_TO:}
+    dingtalk:
+      enabled: ${DINGTALK_ALERT_ENABLED:false}
+      url: ${DINGTALK_WEBHOOK_URL:}
+      keyword: ${DINGTALK_KEYWORD:告警}
+      at-mobiles: ${DINGTALK_AT_MOBILES:}
+    wechat-work:
+      enabled: ${WECHAT_WORK_ALERT_ENABLED:false}
+      url: ${WECHAT_WORK_WEBHOOK_URL:}
+    feishu:
+      enabled: ${FEISHU_ALERT_ENABLED:false}
+      url: ${FEISHU_WEBHOOK_URL:}
+    sms:
+      enabled: ${SMS_ALERT_ENABLED:false}
+      webhook-url: ${SMS_WEBHOOK_URL:}
+      api-key: ${SMS_API_KEY:}
+      template-code: ${SMS_TEMPLATE_CODE:}
+      to-list: ${SMS_TO_LIST:}
+  api-key:
+    enabled: ${API_KEY_ENABLED:false}
+  # 插件 = 在后端 JVM 内执行任意代码，默认关闭；开启时必须配置 SHA-256 白名单
+  plugin:
+    enabled: ${PLUGIN_ENABLED:false}
+    load-on-startup: false
+    directory: plugins
+    health-check-interval-seconds: 60
+    max-size-mb: 20
+    # 逗号分隔的 jar SHA-256（小写十六进制）；为空时拒绝一切上传
+    allowed-sha256: ${PLUGIN_ALLOWED_SHA256:}
+
+# TechBlogHub 配置
+tech-blog:
+  minio:
+    bucket: ${TECH_BLOG_MINIO_BUCKET:tech-blog-sites}
+  crawl:
+    request-interval-ms: ${TECH_BLOG_REQUEST_INTERVAL_MS:3000}
+    max-retries: ${TECH_BLOG_MAX_RETRIES:3}
+    user-agent-pool:
+      - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+      - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+      - "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+  playwright:
+    enabled: ${TECH_BLOG_PLAYWRIGHT_ENABLED:false}
+    timeout-ms: 30000
+    wait-until: networkidle
+  url-whitelist:
+    - "anthropic.com"
+    - "openai.com"
+    - "deepmind.google"
+    - "ai.meta.com"
+    - "blog.google"
+    - "research.google"
+  reviewer:
+    threshold: ${TECH_BLOG_REVIEWER_THRESHOLD:0.85}
+    max-retries: 2
+
+# 日志配置
+logging:
+  level:
+    com.simon.agentcraft: ${APP_LOG_LEVEL:INFO}
+    org.springframework.security: ${SECURITY_LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Nacos 配置中心
+nacos:
+  # 默认关闭：开启后 AI 参数可从 Nacos 热更新（需自行部署 Nacos）
+  enabled: ${NACOS_ENABLED:false}
+  server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+  namespace: ${NACOS_NAMESPACE:}
+  group: ${NACOS_GROUP:DEFAULT_GROUP}
+  username: ${NACOS_USERNAME:}
+  password: ${NACOS_PASSWORD:}
+  config:
+    data-id: agentcraft-config
+    auto-refresh: true
+    timeout: 3000
+
+# OpenTelemetry 链路追踪配置
+opentelemetry:
+  exporter:
+    jaeger:
+      endpoint: ${JAEGER_ENDPOINT:http://localhost:4317}
+      timeout: 10000
+  tracer:
+    name: agentcraft-claw
+    version: 1.1.0
+    sampling:
+      strategy: probability
+      probability: 0.1
+  baggage:
+    enabled: true
+
+
+# Phase 4: 合规自动化配置（默认关闭）
+compliance:
+  enabled: ${COMPLIANCE_ENABLED:false}
+  retention:
+    days: ${COMPLIANCE_RETENTION_DAYS:365}
+  encryption:
+    required: ${COMPLIANCE_ENCRYPTION_REQUIRED:true}
+  opa:
+    url: ${OPA_URL:http://opa:8181}
+    enabled: ${OPA_ENABLED:false}
+
+# Phase 4: 模型水印配置（默认关闭）
+watermark:
+  enabled: ${WATERMARK_ENABLED:false}
+  image:
+    service:
+      url: ${WATERMARK_IMAGE_SERVICE_URL:http://python-ai-service:8080}
+  c2pa:
+    service:
+      url: ${C2PA_SERVICE_URL:http://python-ai-service:8080}
+
+# Phase 4: K8s 扩缩容指标配置
+k8s:
+  metrics:
+    replicas: ${K8S_METRICS_REPLICAS:1}
+    queue:
+      length: ${K8S_METRICS_QUEUE_LENGTH:0}
+
+# 优雅停机配置
+graceful:
+  shutdown:
+    timeout: ${GRACEFUL_SHUTDOWN_TIMEOUT:30}

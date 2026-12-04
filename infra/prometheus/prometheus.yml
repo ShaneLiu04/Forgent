@@ -1,0 +1,57 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: "agentcraft-backend"
+    metrics_path: "/actuator/prometheus"
+    # 与后端 METRICS_TOKEN 一致；后端未配置该令牌时忽略此头
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/metrics_token
+    static_configs:
+      - targets: ["backend:8080"]
+    scrape_interval: 15s
+
+  - job_name: "agentcraft-python-ai"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["python-ai-service:8080"]
+    scrape_interval: 15s
+
+  - job_name: "agentcraft-model-trainer"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["model-training-service:8080"]
+    scrape_interval: 15s
+
+  - job_name: "agentcraft-vllm-planner"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["vllm-planner:8000"]
+    scrape_interval: 15s
+
+  - job_name: "agentcraft-vllm-reviewer"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["vllm-reviewer:8001"]
+    scrape_interval: 15s
+
+  # Worker 与前端默认未暴露 Prometheus 端点，需额外配置后再启用：
+  # - job_name: "agentcraft-worker"
+  #   metrics_path: "/actuator/prometheus"
+  #   static_configs:
+  #     - targets: ["worker:8080"]
+  # - job_name: "agentcraft-frontend"
+  #   metrics_path: "/metrics"
+  #   static_configs:
+  #     - targets: ["frontend:80"]

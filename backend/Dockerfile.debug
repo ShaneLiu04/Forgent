@@ -1,0 +1,8 @@
+FROM maven:3.9-eclipse-temurin-17 AS builder
+WORKDIR /build
+COPY pom.xml .
+COPY src ./src
+RUN mvn -X clean compile -DskipTests -B 2>&1 | tee /tmp/maven.log || true
+RUN grep -i "annotationProcessor\|processor\|lombok\|proc\|javac\|error" /tmp/maven.log | head -n 200
+RUN echo "=== Checking if lombok jar exists in local repo ===" && ls -la ~/.m2/repository/org/projectlombok/lombok/1.18.42/ || true
+RUN echo "=== Checking effective pom for annotationProcessorPaths ===" && mvn help:effective-pom -B | grep -A 10 "annotationProcessorPaths" || true
