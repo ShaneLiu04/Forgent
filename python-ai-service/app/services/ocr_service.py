@@ -5,10 +5,13 @@ import logging
 from typing import List, Tuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from app.config import config
 
 logger = logging.getLogger(__name__)
+
+# 防止压缩炸弹图片在解码阶段耗尽内存
+Image.MAX_IMAGE_PIXELS = 40_000_000
 
 
 class Region:
@@ -66,7 +69,11 @@ class OcrService:
             raise RuntimeError("OCR 模型未加载，请先调用 load_model()")
 
         # 将 bytes 转为 PIL Image，再转为 numpy array
-        image = Image.open(io.BytesIO(image_bytes))
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            image.load()
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
+            raise ValueError("图片格式非法或尺寸过大") from exc
         # 确保为 RGB 格式
         if image.mode != "RGB":
             image = image.convert("RGB")
@@ -74,6 +81,8 @@ class OcrService:
 
         # 执行 OCR
         results = self._reader.readtext(img_array)
+        if len(results) > 1000:
+            results = results[:1000]
 
         # 解析结果
         regions: List[Region] = []

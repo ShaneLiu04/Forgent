@@ -39,6 +39,15 @@ public class TenantConfig {
     @Value("${agentcraft.tenant.header-name:X-Tenant-Id}")
     private String headerName;
 
+    /**
+     * 是否信任客户端 Header 中的租户 ID。默认关闭：普通用户可伪造该 Header 越权访问其他租户。
+     * 只有在前置网关已剥离/重写该 Header 的可信部署中才应开启。
+     */
+    @Getter
+    @Setter
+    @Value("${agentcraft.tenant.allow-header:false}")
+    private boolean allowHeader;
+
     @Getter
     @Setter
     @Value("${agentcraft.tenant.domain:}")
@@ -66,8 +75,11 @@ public class TenantConfig {
         // 2. 扫描 @TenantTable 注解的实体，收集表名
         tenantTableSet = scanTenantTables();
 
-        log.info("[多租户配置] 初始化完成，默认租户: {}, Header名称: {}, 白名单表: {}, 租户隔离表: {}",
-                defaultTenantId, headerName, whiteListTableSet, tenantTableSet);
+        log.info("[多租户配置] 初始化完成，默认租户: {}, Header名称: {}, 信任Header: {}, 白名单表: {}, 租户隔离表: {}",
+                defaultTenantId, headerName, allowHeader, whiteListTableSet, tenantTableSet);
+        if (allowHeader) {
+            log.warn("[多租户配置] 已开启客户端 Header 租户解析；请确认前置网关会剥离并重写 {}，否则存在越权风险", headerName);
+        }
     }
 
     /**

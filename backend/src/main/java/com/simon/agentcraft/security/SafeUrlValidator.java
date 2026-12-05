@@ -116,11 +116,32 @@ public final class SafeUrlValidator {
             if (b0 == 198 && (b1 == 18 || b1 == 19)) {
                 return false;                         // 198.18.0.0/15 基准测试
             }
+            if (b0 == 192 && b1 == 0 && (b[2] & 0xFF) == 2) {
+                return false;                         // 192.0.2.0/24 TEST-NET-1
+            }
+            if (b0 == 198 && b1 == 51 && (b[2] & 0xFF) == 100) {
+                return false;                         // 198.51.100.0/24 TEST-NET-2
+            }
+            if (b0 == 203 && b1 == 0 && (b[2] & 0xFF) == 113) {
+                return false;                         // 203.0.113.0/24 TEST-NET-3
+            }
+            if (b0 == 192 && b1 == 88 && (b[2] & 0xFF) == 99) {
+                return false;                         // 192.88.99.0/24 6to4 中继
+            }
             return b0 < 240;                          // 240.0.0.0/4 保留与广播
         }
         if (address instanceof Inet6Address) {
             if ((b[0] & 0xFE) == 0xFC) {
                 return false;                         // fc00::/7 ULA
+            }
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) {
+                return false;                         // 2001:db8::/32 文档地址
+            }
+            if (b[0] == 0x20 && b[1] == 0x02) {
+                return false;                         // 2002::/16 6to4
+            }
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00) {
+                return false;                         // 2001::/32 Teredo
             }
             if (isIpv4Mapped(b)) {
                 try {

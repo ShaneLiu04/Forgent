@@ -73,6 +73,9 @@ class SafetyService:
         """
         if not text or not text.strip():
             return True, 0.0, []
+        # 模型最大输入 512 token；HTTP/gRPC 入口也要防止超长文本拖垮推理
+        if len(text) > 20_000:
+            text = text[:20_000]
 
         if self._model is not None and self._tokenizer is not None:
             return self._model_check(text, check_type)

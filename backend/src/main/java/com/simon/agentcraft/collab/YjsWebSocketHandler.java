@@ -26,6 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class YjsWebSocketHandler extends TextWebSocketHandler {
 
+    /** 单条消息最大字符数，避免超大 Base64/JSON 占用大量堆内存 */
+    private static final int MAX_MESSAGE_CHARS = 1_000_000;
+    /** 单次 Yjs 更新最大字节数 */
+    private static final int MAX_UPDATE_BYTES = 512 * 1024;
+
     private final CollaborationService collaborationService;
     private final CollabProperties collabProperties;
 
@@ -51,26 +56,49 @@ public class YjsWebSocketHandler extends TextWebSocketHandler {
             }
             return;
         }
-        log.info("WebSocket 连接建立: sessionId={}", session.getId());
+        String userId = attribute(session, "userId");
+        String kbId = attribute(session, "kbId");
+        if (userId == null || kbId == null) {
+            log.warn("WebSocket 会话缺少认证属性，拒绝连接: sessionId={}", session.getId());
+            closePolicyViolation(session, "未认证的协作连接");
+            return;
+        }
+        sessionToUser.put(session.getId(), userId);
+        sessionToKbId.put(session.getId(), kbId);
+        log.info("WebSocket 连接建立: sessionId={}, userId={}, kbId={}", session.getId(), userId, kbId);
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         String payload = message.getPayload();
+        if (payload == null || payload.length() > MAX_MESSAGE_CHARS) {
+            log.warn("WebSocket 消息超过大小限制: sessionId={}, length={}",
+                    session.getId(), payload == null ? 0 : payload.length());
+            closePolicyViolation(session, "消息过大");
+            return;
+        }
+
+        String userId = sessionToUser.get(session.getId());
+        String kbId = sessionToKbId.get(session.getId());
+        if (userId == null || kbId == null) {
+            log.warn("收到未认证会话的消息: sessionId={}", session.getId());
+            closePolicyViolation(session, "未认证的协作连接");
+            return;
+        }
+
         try {
             JSONObject json = JSON.parseObject(payload);
             String type = json.getString("type");
-            String kbId = json.getString("kbId");
-            String userId = json.getString("userId");
-
-            if (type == null || kbId == null || userId == null) {
-                log.warn("收到无效消息: 缺少必要字段");
+            String payloadKbId = json.getString("kbId");
+            if (payloadKbId != null && !kbId.equals(payloadKbId)) {
+                log.warn("WebSocket 消息中的 kbId 与握手路径不一致: sessionId={}, pathKbId={}, payloadKbId={}",
+                        session.getId(), kbId, payloadKbId);
                 return;
             }
-
-            // 注册会话映射
-            sessionToUser.put(session.getId(), userId);
-            sessionToKbId.put(session.getId(), kbId);
+            if (type == null) {
+                log.warn("收到无效消息: 缺少 type");
+                return;
+            }
 
             switch (type) {
                 case "sync":
@@ -92,7 +120,7 @@ public class YjsWebSocketHandler extends TextWebSocketHandler {
                     log.warn("未知消息类型: {}", type);
             }
         } catch (Exception e) {
-            log.error("处理 WebSocket 消息失败: payload={}", payload.substring(0, Math.min(200, payload.length())), e);
+            log.error("处理 WebSocket 消息失败: sessionId={}, error={}", session.getId(), e.getMessage());
         }
     }
 
@@ -117,22 +145,8 @@ public class YjsWebSocketHandler extends TextWebSocketHandler {
      * 处理同步请求：发送当前完整状态
      */
     private void handleSync(WebSocketSession session, String kbId, String userId) {
+        // joinDocument 内部会把当前状态发送给新会话，这里不再重复发送
         collaborationService.joinDocument(kbId, userId, session);
-        // 发送 sync 响应（包含当前状态）
-        byte[] state = collaborationService.getCurrentState(kbId);
-        if (state != null && state.length > 0) {
-            String base64State = Base64.getEncoder().encodeToString(state);
-            String response = JSON.toJSONString(Map.of(
-                    "type", "sync",
-                    "kbId", kbId,
-                    "data", base64State
-            ));
-            try {
-                session.sendMessage(new TextMessage(response));
-            } catch (IOException e) {
-                log.error("发送 sync 响应失败", e);
-            }
-        }
     }
 
     /**
@@ -166,10 +180,14 @@ public class YjsWebSocketHandler extends TextWebSocketHandler {
         }
         try {
             byte[] update = Base64.getDecoder().decode(base64Data);
+            if (update.length > MAX_UPDATE_BYTES) {
+                log.warn("Yjs 更新超过大小限制: kbId={}, size={}", kbId, update.length);
+                return;
+            }
             collaborationService.applyUpdate(kbId, userId, update);
             collaborationService.broadcastUpdate(kbId, userId, update);
         } catch (IllegalArgumentException e) {
-            log.error("Base64 解码失败: {}", base64Data.substring(0, Math.min(50, base64Data.length())));
+            log.warn("Base64 解码失败: {}", base64Data.substring(0, Math.min(50, base64Data.length())));
         }
     }
 
@@ -210,9 +228,22 @@ public class YjsWebSocketHandler extends TextWebSocketHandler {
      * 为每个用户分配固定颜色
      */
     private String getUserColor(String userId) {
-        return userColorMap.computeIfAbsent(userId, k -> {
-            int index = Math.abs(k.hashCode()) % COLOR_POOL.length;
-            return COLOR_POOL[index];
-        });
+        return userColorMap.computeIfAbsent(userId, k ->
+                COLOR_POOL[Math.floorMod(k.hashCode(), COLOR_POOL.length)]);
+    }
+
+    private static String attribute(WebSocketSession session, String name) {
+        Object value = session.getAttributes().get(name);
+        return value == null ? null : value.toString();
+    }
+
+    private static void closePolicyViolation(WebSocketSession session, String reason) {
+        try {
+            if (session.isOpen()) {
+                session.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
+            }
+        } catch (IOException e) {
+            log.debug("关闭 WebSocket 连接失败: sessionId={}, err={}", session.getId(), e.getMessage());
+        }
     }
 }

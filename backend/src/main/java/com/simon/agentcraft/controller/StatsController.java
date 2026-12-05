@@ -4,6 +4,7 @@ import com.simon.agentcraft.common.result.Result;
 import com.simon.agentcraft.service.StatsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v2/stats")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 public class StatsController {
 
     private final StatsService statsService;

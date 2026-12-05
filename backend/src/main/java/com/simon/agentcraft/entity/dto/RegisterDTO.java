@@ -1,9 +1,9 @@
 package com.simon.agentcraft.entity.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import lombok.ToString;
 
 /**
  * 注册请求 DTO
@@ -16,8 +16,10 @@ public class RegisterDTO {
     private String username;
 
     @NotBlank(message = "密码不能为空")
-    @Size(min = 6, max = 20, message = "密码长度为6-20个字符")
+    @Size(min = 8, max = 64, message = "密码长度为8-64个字符")
+    @ToString.Exclude
     private String password;
 
+    @Size(max = 50, message = "昵称长度不能超过 50")
     private String nickname;
 }

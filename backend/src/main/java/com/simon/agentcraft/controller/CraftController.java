@@ -1,7 +1,9 @@
 package com.simon.agentcraft.controller;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.simon.agentcraft.common.exception.BusinessException;
 import com.simon.agentcraft.common.result.Result;
+import com.simon.agentcraft.common.result.ResultCode;
 import com.simon.agentcraft.craft.CraftEngine;
 import com.simon.agentcraft.entity.Craft;
 import com.simon.agentcraft.entity.CraftFeedback;
@@ -54,6 +56,13 @@ public class CraftController {
     public SseEmitter stream(
             @Parameter(description = "目标描述", required = true) @RequestParam String goal,
             @Parameter(description = "知识库ID列表") @RequestParam(required = false) List<Long> kbIds) {
+
+        if (goal == null || goal.isBlank() || goal.length() > 8000) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "goal 长度必须在 1-8000 字符之间");
+        }
+        if (kbIds != null && kbIds.size() > 50) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "kbIds 最多 50 个");
+        }
 
         SseEmitter emitter = new SseEmitter(300_000L); // 5分钟超时
         Long userId = userService.getCurrentUserId();
@@ -140,6 +149,12 @@ public class CraftController {
         }
         Integer rating = request.get("rating") instanceof Number n ? n.intValue() : null;
         String comment = request.get("comment") instanceof String s ? s : null;
+        if (rating == null || rating < 1 || rating > 5) {
+            return Result.error("评分必须为 1-5");
+        }
+        if (comment != null && comment.length() > 1000) {
+            return Result.error("评价内容不能超过 1000 个字符");
+        }
 
         CraftFeedback feedback = new CraftFeedback();
         feedback.setCraftId(craftId);
@@ -154,7 +169,7 @@ public class CraftController {
                     .set(Craft::getUserRating, Math.max(1, Math.min(5, rating))));
         }
 
-        log.info("[CraftController] 反馈已保存: craftId={} rating={} comment={}", craftId, rating, comment);
+        log.info("[CraftController] 反馈已保存: craftId={} rating={}", craftId, rating);
         return Result.success();
     }
 

@@ -6,7 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from typing import List
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
@@ -25,6 +25,14 @@ logging.basicConfig(
     handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
+
+# 输入规模上限，避免单个请求拖垮模型服务
+MAX_EMBED_BATCH = 128
+MAX_EMBED_CHARS = 100_000
+MAX_RERANK_DOCS = 50
+MAX_RERANK_CHARS = 100_000
+MAX_SAFETY_CHARS = 20_000
+MAX_OCR_BYTES = 10 * 1024 * 1024
 
 
 async def load_all_models() -> None:
@@ -62,13 +70,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS 中间件
+# CORS 中间件：默认关闭跨域，只有显式配置 CORS_ORIGINS 才允许浏览器访问
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=config.cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -76,7 +84,11 @@ app.add_middleware(
 async def embed_texts(texts: List[str], model: str = "default"):
     """文本向量化 HTTP 接口"""
     if not texts:
-        return {"error": "texts 不能为空"}
+        raise HTTPException(status_code=400, detail="texts 不能为空")
+    if len(texts) > MAX_EMBED_BATCH:
+        raise HTTPException(status_code=413, detail=f"单次最多 {MAX_EMBED_BATCH} 条文本")
+    if sum(len(text) for text in texts) > MAX_EMBED_CHARS:
+        raise HTTPException(status_code=413, detail="文本总长度超过限制")
 
     embeddings = await embedding_service.embed(texts, model)
     return {
@@ -90,7 +102,11 @@ async def embed_texts(texts: List[str], model: str = "default"):
 async def rerank_documents(query: str, documents: List[str], model: str = "default"):
     """文档重排序 HTTP 接口"""
     if not query or not documents:
-        return {"error": "query 和 documents 不能为空"}
+        raise HTTPException(status_code=400, detail="query 和 documents 不能为空")
+    if len(documents) > MAX_RERANK_DOCS:
+        raise HTTPException(status_code=413, detail=f"单次最多 {MAX_RERANK_DOCS} 篇文档")
+    if len(query) + sum(len(doc) for doc in documents) > MAX_RERANK_CHARS:
+        raise HTTPException(status_code=413, detail="查询与文档总长度超过限制")
 
     scores, ranked_indices = await rerank_service.rerank(query, documents, model)
     return {
@@ -104,10 +120,15 @@ async def rerank_documents(query: str, documents: List[str], model: str = "defau
 async def ocr_image(image: UploadFile = File(...), language: str = "chi_sim+eng"):
     """OCR 文字识别 HTTP 接口"""
     if not image:
-        return {"error": "图片不能为空"}
+        raise HTTPException(status_code=400, detail="图片不能为空")
 
-    image_bytes = await image.read()
-    text, confidence, regions = await ocr_service.ocr(image_bytes, language)
+    image_bytes = await image.read(MAX_OCR_BYTES + 1)
+    if len(image_bytes) > MAX_OCR_BYTES:
+        raise HTTPException(status_code=413, detail="图片大小不能超过 10MB")
+    try:
+        text, confidence, regions = await ocr_service.ocr(image_bytes, language)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {
         "text": text,
@@ -127,7 +148,9 @@ async def ocr_image(image: UploadFile = File(...), language: str = "chi_sim+eng"
 async def safety_check(text: str, check_type: str = "all"):
     """安全审查 HTTP 接口"""
     if not text or not text.strip():
-        return {"error": "text 不能为空"}
+        raise HTTPException(status_code=400, detail="text 不能为空")
+    if len(text) > MAX_SAFETY_CHARS:
+        raise HTTPException(status_code=413, detail="text 长度超过限制")
 
     is_safe, risk_score, categories = await safety_service.check(text, check_type)
     return {

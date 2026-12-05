@@ -156,6 +156,7 @@ public class ApiKeyService {
     @lombok.Data
     public static class ApiKeyGenerateResult {
         private Long id;
+        @lombok.ToString.Exclude
         private String rawKey;
         private String prefix;
         private String name;

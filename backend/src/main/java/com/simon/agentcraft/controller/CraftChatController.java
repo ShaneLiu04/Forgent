@@ -90,11 +90,17 @@ public class CraftChatController {
             @Parameter(description = "用户消息", required = true) @RequestParam String message,
             @Parameter(description = "知识库ID列表，逗号分隔") @RequestParam(required = false) String kbIds) {
 
+        if (message == null || message.isBlank() || message.length() > 8000) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "消息长度必须在 1-8000 字符之间");
+        }
         final List<Long> parsedKbIds;
         try {
             parsedKbIds = KbIdsParser.parse(kbIds);
         } catch (IllegalArgumentException e) {
             throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), e.getMessage());
+        }
+        if (parsedKbIds.size() > 50) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "kbIds 最多 50 个");
         }
 
         SseEmitter emitter = new SseEmitter(120_000L);
@@ -126,7 +132,7 @@ public class CraftChatController {
             @Parameter(description = "每页大小") @RequestParam(value = "size", defaultValue = "20") Integer size) {
 
         Long userId = userService.getCurrentUserId();
-        Page<QaConversation> page = new Page<>(current, size);
+        Page<QaConversation> page = new Page<>(Math.max(current, 1), Math.min(Math.max(size, 1), 100));
         qaConversationMapper.selectPage(page, new LambdaQueryWrapper<QaConversation>()
                 .eq(QaConversation::getUserId, userId)
                 .eq(QaConversation::getDeleted, 0)
@@ -152,7 +158,7 @@ public class CraftChatController {
             return Result.error("会话不存在或无权访问");
         }
 
-        Page<QaMessage> page = new Page<>(current, size);
+        Page<QaMessage> page = new Page<>(Math.max(current, 1), Math.min(Math.max(size, 1), 200));
         qaMessageMapper.selectPage(page, new LambdaQueryWrapper<QaMessage>()
                 .eq(QaMessage::getConversationId, conversationId)
                 .orderByAsc(QaMessage::getCreateTime));

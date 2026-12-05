@@ -24,19 +24,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /\/api\//,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 86400,
-              },
-            },
-          },
-        ],
+        // 不缓存 /api/ 响应：其中包含用户信息、会话和知识库内容，
+        // 留在 Cache Storage 会在共享设备/注销后造成数据残留。
+        navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
       },
       manifest: {
         name: 'Forgent',
@@ -76,6 +66,11 @@ export default defineConfig({
       },
       '/uploads': {
         target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'ws://localhost:8080',
+        ws: true,
         changeOrigin: true,
       },
     },

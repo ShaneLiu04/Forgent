@@ -4,8 +4,11 @@ import com.simon.agentcraft.common.result.Result;
 import com.simon.agentcraft.common.result.ResultCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
 import jakarta.validation.Valid;
 import java.util.List;
@@ -24,6 +27,10 @@ public class AgentInteropController {
 
     private final AgentRegistryService registryService;
     private final AgentTaskDelegator taskDelegator;
+
+    @Autowired
+    @Qualifier("safeRestTemplate")
+    private RestTemplate safeRestTemplate;
 
     /**
      * 查看所有已注册的外部 Agent
@@ -49,8 +56,7 @@ public class AgentInteropController {
         String error = null;
         try {
             com.simon.agentcraft.security.SafeUrlValidator.validate(reg.getEndpoint());
-            org.springframework.web.client.RestTemplate restTemplate = new org.springframework.web.client.RestTemplate();
-            ResponseEntity<Void> response = restTemplate.exchange(
+            ResponseEntity<Void> response = safeRestTemplate.exchange(
                     reg.getEndpoint(), org.springframework.http.HttpMethod.HEAD, null, Void.class);
             reachable = response.getStatusCode().is2xxSuccessful();
         } catch (Exception e) {

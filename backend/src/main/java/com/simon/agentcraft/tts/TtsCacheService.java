@@ -37,16 +37,17 @@ public class TtsCacheService {
     private static final String CACHE_DATA_PREFIX = "tts:cache:data:";
 
     /**
-     * 构建缓存键（MD5(text+voice+speed)）
+     * 构建缓存键（SHA-256(text+voice+speed)）
      */
     public String buildCacheKey(String text, String voice, Double speed) {
         String raw = text + "|" + voice + "|" + (speed != null ? speed : 1.0);
         try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
             return bytesToHex(digest);
         } catch (NoSuchAlgorithmException e) {
-            return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
         }
     }
 

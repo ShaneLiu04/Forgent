@@ -6,12 +6,14 @@ import com.simon.agentcraft.harness.api.HarnessDecision;
 import com.simon.agentcraft.openclaw.interop.adapter.AutoGenAdapter;
 import com.simon.agentcraft.openclaw.interop.adapter.CrewAiAdapter;
 import com.simon.agentcraft.openclaw.interop.adapter.DifyAdapter;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.*;
@@ -29,11 +31,14 @@ public class AgentTaskDelegator {
 
     private final AgentRegistryService registryService;
     private final HarnessEngine harnessEngine;
-    private final RestTemplate restTemplate;
     private final CrewAiAdapter crewAiAdapter;
     private final AutoGenAdapter autoGenAdapter;
     private final DifyAdapter difyAdapter;
     private final AgentInteropProperties properties;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("safeRestTemplate")
+    private RestTemplate restTemplate;
 
     // 委托任务追踪：taskId -> Future
     private final ConcurrentHashMap<String, CompletableFuture<AgentInteropProtocol.AgentTaskResult>> pendingTasks = new ConcurrentHashMap<>();
@@ -43,6 +48,11 @@ public class AgentTaskDelegator {
             2, 8, 60L, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(128),
             new ThreadPoolExecutor.CallerRunsPolicy());
+
+    @PreDestroy
+    public void shutdown() {
+        pollExecutor.shutdownNow();
+    }
 
     /**
      * 将任务委托给外部 Agent 平台
@@ -88,7 +98,7 @@ public class AgentTaskDelegator {
         AgentInteropProtocol.AgentRegistration target = targetOpt.get();
 
         // 4. 按平台分发
-        return switch (platform.toLowerCase()) {
+        return switch (platform.toLowerCase(Locale.ROOT)) {
             case "crewai" -> delegateToCrewai(task, target);
             case "autogen" -> delegateToAutogen(task, target);
             case "dify" -> delegateToDify(task, target);
@@ -190,6 +200,8 @@ public class AgentTaskDelegator {
 
         CompletableFuture<AgentInteropProtocol.AgentTaskResult> future = new CompletableFuture<>();
         pendingTasks.put(task.getTaskId(), future);
+        future.orTimeout(10, TimeUnit.MINUTES)
+                .whenComplete((result, error) -> pendingTasks.remove(task.getTaskId()));
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -200,10 +212,9 @@ public class AgentTaskDelegator {
                         task.getTaskId(), response.getStatusCode());
             } catch (Exception e) {
                 log.error("[AgentTaskDelegator] 异步任务提交失败: taskId={}", task.getTaskId(), e);
-                future.complete(buildErrorResult(task.getTaskId(), "提交失败: " + e.getMessage()));
-                pendingTasks.remove(task.getTaskId());
+                future.complete(buildErrorResult(task.getTaskId(), "提交失败"));
             }
-        });
+        }, pollExecutor);
 
         return AgentInteropProtocol.AgentTaskResult.builder()
                 .taskId(task.getTaskId())
@@ -242,7 +253,7 @@ public class AgentTaskDelegator {
             }
         } catch (Exception e) {
             log.error("[AgentTaskDelegator] 同步执行失败: taskId={}", task.getTaskId(), e);
-            return buildErrorResult(task.getTaskId(), "同步执行失败: " + e.getMessage());
+            return buildErrorResult(task.getTaskId(), "同步执行失败，请查看服务端日志");
         }
     }
 

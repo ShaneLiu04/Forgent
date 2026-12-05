@@ -11,7 +11,9 @@ import okio.ByteString;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -30,6 +32,8 @@ public class SpeechWebSocketServer {
 
     private static final String DASHSCOPE_ASR_URL =
             "wss://dashscope.aliyuncs.com/api-ws/v1/inference/";
+    /** 单条音频帧上限，避免一次发送超大二进制消息耗尽内存 */
+    private static final int MAX_AUDIO_CHUNK_BYTES = 2 * 1024 * 1024;
 
     // ---- 每个连接的实例状态 ----
     private Session clientSession;
@@ -76,6 +80,10 @@ public class SpeechWebSocketServer {
     @OnMessage
     public void onBinaryMessage(ByteBuffer buffer, Session session) {
         if (!taskStarted || dashscopeWs == null) return;
+        if (buffer.remaining() > MAX_AUDIO_CHUNK_BYTES) {
+            closeWithError(session, "单次音频数据过大");
+            return;
+        }
         byte[] bytes = new byte[buffer.remaining()];
         buffer.get(bytes);
         dashscopeWs.send(ByteString.of(bytes));
@@ -246,7 +254,7 @@ public class SpeechWebSocketServer {
                 case "task-failed" -> {
                     String errMsg = header.getString("error_message");
                     log.error("[语音ASR] 任务失败: {}", errMsg);
-                    sendToClient("{\"type\":\"error\",\"message\":\"" + errMsg + "\"}");
+                    sendToClient(errorMessage(errMsg == null ? "语音识别任务失败" : errMsg));
                 }
 
                 default -> log.debug("[语音ASR] 未处理事件: {}", event);
@@ -272,11 +280,18 @@ public class SpeechWebSocketServer {
 
     private void closeWithError(Session session, String reason) {
         try {
-            sendToClient("{\"type\":\"error\",\"message\":\"" + reason + "\"}");
+            sendToClient(errorMessage(reason));
             session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, reason));
         } catch (IOException e) {
             log.error("[语音ASR] 关闭连接失败", e);
         }
+    }
+
+    private static String errorMessage(String message) {
+        JSONObject payload = new JSONObject();
+        payload.put("type", "error");
+        payload.put("message", message == null ? "语音识别服务异常" : message);
+        return payload.toJSONString();
     }
 
     private void cleanup() {
@@ -297,7 +312,7 @@ public class SpeechWebSocketServer {
         for (String pair : queryString.split("&")) {
             String[] kv = pair.split("=", 2);
             if (kv.length == 2 && name.equals(kv[0])) {
-                return kv[1];
+                return URLDecoder.decode(kv[1], StandardCharsets.UTF_8);
             }
         }
         return null;

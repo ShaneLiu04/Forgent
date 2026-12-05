@@ -25,12 +25,15 @@ public class TenantIdResolver {
      * 从请求中解析租户 ID
      */
     public String resolve(HttpServletRequest request) {
-        // 1. 优先从 Header 解析
-        String headerName = tenantConfig.getHeaderName();
-        String tenantId = request.getHeader(headerName);
-        if (tenantId != null && !tenantId.isBlank()) {
-            log.debug("[租户解析] 从 Header '{}' 解析到租户ID: {}", headerName, tenantId);
-            return tenantId;
+        // 1. 仅在可信部署中从 Header 解析；默认不信任客户端可伪造的租户头
+        String tenantId = null;
+        if (tenantConfig.isAllowHeader()) {
+            String headerName = tenantConfig.getHeaderName();
+            tenantId = request.getHeader(headerName);
+            if (tenantId != null && !tenantId.isBlank()) {
+                log.debug("[租户解析] 从 Header '{}' 解析到租户ID: {}", headerName, tenantId);
+                return tenantId;
+            }
         }
 
         // 2. 从 JWT Token 解析

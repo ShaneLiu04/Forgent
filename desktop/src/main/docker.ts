@@ -50,6 +50,10 @@ function execCommand(
     child.on('close', (code) => {
       resolve({ code, stdout, stderr })
     })
+
+    child.on('error', (error) => {
+      resolve({ code: null, stdout, stderr: `${stderr}${error.message}` })
+    })
   })
 }
 

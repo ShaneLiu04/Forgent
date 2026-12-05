@@ -42,7 +42,7 @@
         <el-input
           v-model="form.newPassword"
           type="password"
-          placeholder="至少 6 位"
+          placeholder="至少 8 位"
           autocomplete="new-password"
           show-password
         />
@@ -102,7 +102,7 @@ const step1Rules: FormRules = {
 const step2Rules: FormRules = {
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '至少6位', trigger: 'blur' },
+    { min: 8, message: '至少8位', trigger: 'blur' },
   ],
   confirmPassword: [
     { required: true, message: '请确认密码', trigger: 'blur' },

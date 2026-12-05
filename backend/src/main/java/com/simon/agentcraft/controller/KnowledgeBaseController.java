@@ -61,7 +61,7 @@ public class KnowledgeBaseController {
             @Parameter(description = "每页大小") @RequestParam(value = "size", defaultValue = "10") Integer size,
             @Parameter(description = "分类") @RequestParam(value = "category", required = false) String category) {
 
-        Page<KbKnowledgeBase> pageObj = new Page<>(page, size);
+        Page<KbKnowledgeBase> pageObj = new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 100));
         kbKnowledgeBaseMapper.selectPage(pageObj, new LambdaQueryWrapper<KbKnowledgeBase>()
                 .eq(KbKnowledgeBase::getDeleted, 0)
                 .eq(StringUtils.isNotBlank(category), KbKnowledgeBase::getCategory, category)

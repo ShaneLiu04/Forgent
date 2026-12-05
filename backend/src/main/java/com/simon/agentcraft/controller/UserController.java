@@ -29,6 +29,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.Locale;
+
 /**
  * 用户管理接口
  */
@@ -86,7 +88,7 @@ public class UserController {
     }
 
     String buildTokenCookie(String value, long maxAgeSeconds) {
-        return String.format("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s",
+        return String.format(Locale.ROOT, "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s",
                 JwtAuthenticationFilter.COOKIE_NAME, value, maxAgeSeconds, cookieSecure ? "; Secure" : "");
     }
 
@@ -197,7 +199,8 @@ public class UserController {
     public Result<PageVO<SysLoginLog>> listLoginLogs(
             @RequestParam(value = "current", defaultValue = "1") Integer current,
             @RequestParam(value = "size", defaultValue = "20") Integer size) {
-        Page<SysLoginLog> page = userService.listLoginLogs(current, size);
+        Page<SysLoginLog> page = userService.listLoginLogs(
+                Math.max(current, 1), Math.min(Math.max(size, 1), 100));
         return Result.success(PageVO.of(page));
     }
 

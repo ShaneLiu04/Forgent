@@ -19,6 +19,14 @@ class AppConfig:
     http_port: int = int(os.getenv("HTTP_PORT", "8080"))
     host: str = os.getenv("HOST", "0.0.0.0")
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
+    # 该服务默认只供 Java 后端服务端调用，不面向浏览器；需要跨域时显式配置来源
+    cors_origins: List[str] = field(
+        default_factory=lambda: [
+            origin.strip()
+            for origin in os.getenv("CORS_ORIGINS", "").split(",")
+            if origin.strip()
+        ]
+    )
 
     # Embedding 模型配置
     embedding_model: str = os.getenv(

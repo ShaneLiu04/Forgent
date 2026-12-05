@@ -36,6 +36,7 @@ import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.DigestInputStream;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -95,6 +96,10 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     public Long uploadDocument(MultipartFile file, String name, String category, String description, Long userId) {
         validateUploadFile(file, userId);
         String finalName = StringUtils.isNotBlank(name) ? name : file.getOriginalFilename();
+        if (StringUtils.isBlank(finalName)) {
+            finalName = "未命名文档";
+        }
+        validateMetadata(finalName, category, description, null);
 
         // 1. 计算文件哈希并上传文件到对象存储
         String fileHash = computeFileHash(file);
@@ -150,6 +155,10 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     @Transactional
     public Long uploadNewVersion(Long kbId, MultipartFile file, String versionLabel, String changeSummary, Long userId) {
         validateUploadFile(file, userId);
+        validateMetadata(null, null, null, versionLabel);
+        if (changeSummary != null && changeSummary.length() > 1000) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "变更摘要不能超过 1000 个字符");
+        }
         KnowledgeBase kb = getById(kbId);
 
         String fileHash = computeFileHash(file);
@@ -263,7 +272,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     public Page<KnowledgeBase> listKnowledge(Integer current, Integer size, String category, String status) {
-        Page<KnowledgeBase> page = new Page<>(current, size);
+        Page<KnowledgeBase> page = new Page<>(Math.max(current, 1), Math.min(Math.max(size, 1), 100));
         LambdaQueryWrapper<KnowledgeBase> wrapper = new LambdaQueryWrapper<KnowledgeBase>()
                 .eq(KnowledgeBase::getDeleted, 0)
                 .eq(StringUtils.isNotBlank(category), KnowledgeBase::getCategory, category)
@@ -336,6 +345,21 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     // ==================== 私有方法 ====================
 
+    private void validateMetadata(String name, String category, String description, String versionLabel) {
+        if (name != null && name.length() > 200) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "知识库名称不能超过 200 个字符");
+        }
+        if (category != null && category.length() > 50) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "知识库分类不能超过 50 个字符");
+        }
+        if (description != null && description.length() > 1000) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "知识库描述不能超过 1000 个字符");
+        }
+        if (versionLabel != null && versionLabel.length() > 100) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "版本标签不能超过 100 个字符");
+        }
+    }
+
     private void validateUploadFile(MultipartFile file, Long userId) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("上传文件不能为空");
@@ -345,11 +369,11 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         }
         String originalName = file.getOriginalFilename();
         String fileType = getFileExtension(originalName);
-        if (!ALLOWED_EXTENSIONS.contains(fileType.toLowerCase())) {
+        if (!ALLOWED_EXTENSIONS.contains(fileType.toLowerCase(Locale.ROOT))) {
             throw new BusinessException("不支持的文件格式，请上传 PDF/Word(docx)/TXT/Markdown 文件");
         }
         String contentType = file.getContentType();
-        if (contentType != null && !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase())) {
+        if (contentType != null && !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
             log.warn("[KnowledgeBase] 上传文件 MIME 类型不匹配: name={} contentType={}", originalName, contentType);
             throw new BusinessException("文件内容类型校验失败，请上传合法文档");
         }
@@ -412,7 +436,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
             byte[] digest = dis.getMessageDigest().digest();
             StringBuilder sb = new StringBuilder();
             for (byte b : digest) {
-                sb.append(String.format("%02x", b));
+                sb.append(String.format(Locale.ROOT, "%02x", b));
             }
             return sb.toString();
         } catch (Exception e) {
@@ -423,6 +447,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     private String getFileExtension(String filename) {
         if (filename == null || !filename.contains(".")) return "txt";
-        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
+        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     }
 }

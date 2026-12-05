@@ -36,6 +36,7 @@ public class SsoProperties {
     private String ldapUserDn;
 
     /** LDAP 管理员密码 */
+    @lombok.ToString.Exclude
     private String ldapPassword;
 
     /** 用户搜索过滤器，如 (uid={0}) 或 (sAMAccountName={0}) */
@@ -58,6 +59,7 @@ public class SsoProperties {
     private String oauth2ClientId;
 
     /** OAuth2 客户端密钥 */
+    @lombok.ToString.Exclude
     private String oauth2ClientSecret;
 
     /** 授权端点 */
@@ -76,6 +78,7 @@ public class SsoProperties {
     private String oauth2LogoutUri;
 
     /** JWT 签名密钥（用于 SSO 生成的 JWT） */
+    @lombok.ToString.Exclude
     private String jwtSecret;
 
     /** JWT 过期时间（毫秒） */

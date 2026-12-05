@@ -9,8 +9,9 @@ import com.simon.agentcraft.openclaw.api.OpenClawEvent;
 import com.simon.agentcraft.openclaw.api.OpenClawRequest;
 import com.simon.agentcraft.openclaw.api.OpenClawResponse;
 import com.simon.agentcraft.security.SafeUrlValidator;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
@@ -19,6 +20,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 
 /**
  * OpenClaw 协议网关
@@ -28,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class OpenClawGateway {
 
     private final CraftEngine craftEngine;
@@ -36,10 +38,24 @@ public class OpenClawGateway {
     private final MetricsService metricsService;
     private final RestTemplate restTemplate;
 
+    public OpenClawGateway(CraftEngine craftEngine,
+                           HarnessEngine harnessEngine,
+                           MetricsService metricsService,
+                           @Qualifier("safeRestTemplate") RestTemplate restTemplate) {
+        this.craftEngine = craftEngine;
+        this.harnessEngine = harnessEngine;
+        this.metricsService = metricsService;
+        this.restTemplate = restTemplate;
+    }
+
     // 关联 ID -> 回调地址
     static final String EXTERNAL_USER_PREFIX = "openclaw:";
 
     private final Map<String, String> callbackRegistry = new ConcurrentHashMap<>();
+
+    @Autowired(required = false)
+    @Qualifier("callbackExecutor")
+    private Executor callbackExecutor;
 
     /**
      * 提交 OpenClaw 任务
@@ -76,6 +92,7 @@ public class OpenClawGateway {
                     .payload(Map.of("reason", inputDecision.getReason()))
                     .timestamp(System.currentTimeMillis())
                     .build());
+            callbackRegistry.remove(request.getCorrelationId());
             return OpenClawResponse.builder()
                     .craftId(tempCraftId)
                     .status("BLOCKED")
@@ -87,37 +104,55 @@ public class OpenClawGateway {
         SseEmitter emitter = new SseEmitter(request.getTtlSeconds() * 1000L);
 
         // 外部调用方加命名空间，避免冒充站内数值型用户 ID 读取其长期记忆
-        String finalCraftId = craftEngine.execute(
-                EXTERNAL_USER_PREFIX + request.getCallerId(), request.getGoal(), request.getKbIds(), emitter);
+        String finalCraftId;
+        try {
+            finalCraftId = craftEngine.execute(
+                    EXTERNAL_USER_PREFIX + request.getCallerId(), request.getGoal(), request.getKbIds(), emitter);
+        } catch (RuntimeException e) {
+            callbackRegistry.remove(request.getCorrelationId());
+            throw e;
+        }
 
         String correlationId = request.getCorrelationId();
         emitter.onCompletion(() -> {
-            log.info("[OpenClawGateway] Craft 完成: {}", finalCraftId);
-            emitEvent(correlationId, OpenClawEvent.builder()
-                    .eventType("done")
-                    .craftId(finalCraftId)
-                    .correlationId(correlationId)
-                    .timestamp(System.currentTimeMillis())
-                    .build());
+            try {
+                log.info("[OpenClawGateway] Craft 完成: {}", finalCraftId);
+                emitEvent(correlationId, OpenClawEvent.builder()
+                        .eventType("done")
+                        .craftId(finalCraftId)
+                        .correlationId(correlationId)
+                        .timestamp(System.currentTimeMillis())
+                        .build());
+            } finally {
+                callbackRegistry.remove(correlationId);
+            }
         });
         emitter.onTimeout(() -> {
-            log.warn("[OpenClawGateway] Craft 超时: {}", finalCraftId);
-            emitEvent(correlationId, OpenClawEvent.builder()
-                    .eventType("timeout")
-                    .craftId(finalCraftId)
-                    .correlationId(correlationId)
-                    .timestamp(System.currentTimeMillis())
-                    .build());
+            try {
+                log.warn("[OpenClawGateway] Craft 超时: {}", finalCraftId);
+                emitEvent(correlationId, OpenClawEvent.builder()
+                        .eventType("timeout")
+                        .craftId(finalCraftId)
+                        .correlationId(correlationId)
+                        .timestamp(System.currentTimeMillis())
+                        .build());
+            } finally {
+                callbackRegistry.remove(correlationId);
+            }
         });
         emitter.onError(e -> {
-            log.error("[OpenClawGateway] Craft 异常: {}", finalCraftId, e);
-            emitEvent(correlationId, OpenClawEvent.builder()
-                    .eventType("error")
-                    .craftId(finalCraftId)
-                    .correlationId(correlationId)
-                    .payload(Map.of("error", e.getMessage()))
-                    .timestamp(System.currentTimeMillis())
-                    .build());
+            try {
+                log.error("[OpenClawGateway] Craft 异常: {}", finalCraftId, e);
+                emitEvent(correlationId, OpenClawEvent.builder()
+                        .eventType("error")
+                        .craftId(finalCraftId)
+                        .correlationId(correlationId)
+                        .payload(Map.of("error", "任务执行失败，请查看服务端日志"))
+                        .timestamp(System.currentTimeMillis())
+                        .build());
+            } finally {
+                callbackRegistry.remove(correlationId);
+            }
         });
 
         emitEvent(correlationId, OpenClawEvent.builder()
@@ -158,10 +193,18 @@ public class OpenClawGateway {
                 log.info("[OpenClawGateway] 发送回调事件: correlationId={} event={} status={}",
                         correlationId, event.getEventType(), response.getStatusCode());
             } catch (Exception e) {
-                log.error("[OpenClawGateway] 回调发送失败: correlationId={} callbackUrl={}",
-                        correlationId, callbackUrl, e);
+                log.error("[OpenClawGateway] 回调发送失败: correlationId={} callbackHost={}",
+                        correlationId, hostOf(callbackUrl), e);
             }
-        });
+        }, callbackExecutor != null ? callbackExecutor : ForkJoinPool.commonPool());
+    }
+
+    private static String hostOf(String url) {
+        try {
+            return java.net.URI.create(url).getHost();
+        } catch (Exception e) {
+            return "invalid-url";
+        }
     }
 
     private String generateCraftId(OpenClawRequest request) {

@@ -53,7 +53,7 @@ class TtsCacheServiceTest {
 
         String key = ttsCacheService.buildCacheKey(text, voice, speed);
         assertNotNull(key);
-        assertEquals(32, key.length()); // MD5 长度为 32 字符
+        assertEquals(64, key.length()); // MD5 长度为 32 字符
 
         // 相同输入应生成相同 key
         String key2 = ttsCacheService.buildCacheKey(text, voice, speed);

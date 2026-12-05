@@ -241,7 +241,27 @@ public class WebBridgeService {
         }
         ensureBrowser();
         page = browser.newPage();
+        installNavigationGuard(page);
         return page;
+    }
+
+    /**
+     * 对每一次导航（包括白名单站点返回的 30x 跳转）重新做 URL 校验，
+     * 防止开放重定向把浏览器带到内网地址。
+     */
+    private void installNavigationGuard(Page target) {
+        target.route("**/*", route -> {
+            if (route.request().isNavigationRequest()) {
+                try {
+                    validateUrl(route.request().url());
+                } catch (RuntimeException e) {
+                    log.warn("[WebBridgeService] 阻断非白名单导航: {}", route.request().url());
+                    route.abort("blockedbyclient");
+                    return;
+                }
+            }
+            route.resume();
+        });
     }
 
     private synchronized void ensureBrowser() {
@@ -287,7 +307,7 @@ public class WebBridgeService {
         if (!StringUtils.hasText(host)) {
             throw new BusinessException("无法解析 URL 主机名: " + url);
         }
-        String lowerHost = host.toLowerCase();
+        String lowerHost = host.toLowerCase(java.util.Locale.ROOT);
         boolean allowed = URL_WHITELIST.stream()
                 .anyMatch(domain -> lowerHost.equals(domain) || lowerHost.endsWith("." + domain));
         if (!allowed) {

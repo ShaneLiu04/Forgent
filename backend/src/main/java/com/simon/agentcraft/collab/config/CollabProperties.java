@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
-@ConfigurationProperties(prefix = "collaboration")
+@ConfigurationProperties(prefix = "agentcraft.collaboration")
 public class CollabProperties {
 
     /**

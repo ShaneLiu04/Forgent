@@ -108,7 +108,7 @@
               <el-input
                 v-model="registerForm.password"
                 type="password"
-                placeholder="至少 6 位"
+                placeholder="至少 8 位"
                 autocomplete="new-password"
                 show-password
               />
@@ -193,7 +193,7 @@ const registerRules: FormRules = {
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '至少 6 位', trigger: 'blur' },
+    { min: 8, message: '至少 8 位', trigger: 'blur' },
   ],
   confirmPassword: [
     { required: true, message: '请确认密码', trigger: 'blur' },
@@ -214,7 +214,8 @@ const handleLogin = async () => {
   try {
     await userStore.login({ username: loginForm.username, password: loginForm.password })
     ElMessage.success('欢迎回来')
-    router.push((route.query.redirect as string) || '/')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    router.push(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/')
   } catch {
     /* 错误提示由 request 拦截器统一处理 */
   } finally {

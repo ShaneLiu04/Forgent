@@ -60,6 +60,23 @@ public class AsyncConfig {
     }
 
     /**
+     * 外部回调/Agent 互操作专用线程池，避免占用 ForkJoinPool.commonPool。
+     */
+    @Bean(name = "callbackExecutor")
+    public ThreadPoolTaskExecutor callbackExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(8);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("callback-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
+
+    /**
      * TechBlogHub 离线站点导出专用线程池
      */
     @Bean(name = "techBlogTaskExecutor")

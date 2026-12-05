@@ -10,11 +10,13 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 文档文本提取器
@@ -74,12 +76,7 @@ public class DocumentExtractor {
      * 提取纯文本全文，适用于 TXT / Markdown
      */
     public String extractTxt(InputStream inputStream) {
-        try {
-            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            log.error("TXT提取失败", e);
-            throw new RuntimeException("文本文件读取失败: " + e.getMessage());
-        }
+        return new String(readAllBytes(inputStream), StandardCharsets.UTF_8);
     }
 
     /**
@@ -88,7 +85,7 @@ public class DocumentExtractor {
      */
     public String extract(InputStream inputStream, String fileType) {
         byte[] bytes = readAllBytes(inputStream);
-        String type = fileType == null ? "" : fileType.toLowerCase();
+        String type = fileType == null ? "" : fileType.toLowerCase(Locale.ROOT);
         return switch (type) {
             case "pdf" -> {
                 List<PageContent> pages = extractPdf(new ByteArrayInputStream(bytes));
@@ -99,7 +96,7 @@ public class DocumentExtractor {
                 yield sb.toString();
             }
             case "docx" -> extractDocx(new ByteArrayInputStream(bytes));
-            case "txt", "md", "markdown" -> extractTxt(new ByteArrayInputStream(bytes));
+            case "txt", "md", "markdown" -> new String(bytes, StandardCharsets.UTF_8);
             default -> throw new RuntimeException("不支持的文件格式: " + fileType);
         };
     }
@@ -111,12 +108,19 @@ public class DocumentExtractor {
         if (inputStream == null) {
             throw new RuntimeException("文件输入流为空");
         }
-        try (inputStream) {
-            byte[] bytes = inputStream.readAllBytes();
-            if (bytes.length > MAX_PARSE_BYTES) {
-                throw new RuntimeException("文件超过最大解析限制 100MB");
+        try (InputStream in = inputStream;
+             ByteArrayOutputStream out = new ByteArrayOutputStream(8192)) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > MAX_PARSE_BYTES) {
+                    throw new RuntimeException("文件超过最大解析限制 100MB");
+                }
+                out.write(buffer, 0, read);
             }
-            return bytes;
+            return out.toByteArray();
         } catch (IOException e) {
             throw new RuntimeException("读取文件失败: " + e.getMessage(), e);
         }

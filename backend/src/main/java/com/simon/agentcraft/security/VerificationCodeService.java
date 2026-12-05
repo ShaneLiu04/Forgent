@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -27,7 +28,6 @@ public class VerificationCodeService {
 
     private static final String CODE_PREFIX = "verify:code:";
     private static final String ATTEMPT_PREFIX = "verify:attempt:";
-    private static final long RESEND_INTERVAL_SECONDS = 60;
 
     private final StringRedisTemplate redis;
     private final SecureRandom random = new SecureRandom();
@@ -38,6 +38,9 @@ public class VerificationCodeService {
 
     @Value("${agentcraft.verification.max-attempts:5}")
     private int maxAttempts = 5;
+
+    @Value("${agentcraft.verification.resend-interval-seconds:60}")
+    private long resendIntervalSeconds = 60;
 
     @Value("${agentcraft.verification.dev-log-code:false}")
     private boolean devLogCode;
@@ -58,10 +61,10 @@ public class VerificationCodeService {
     public void issue(String scope, String target) {
         String key = CODE_PREFIX + scope + ":" + target;
         Long ttl = redis.getExpire(key, TimeUnit.SECONDS);
-        if (ttl != null && ttl > ttlMinutes * 60 - RESEND_INTERVAL_SECONDS) {
+        if (ttl != null && ttl > ttlMinutes * 60 - resendIntervalSeconds) {
             throw new BusinessException("验证码已发送，请60秒后再试");
         }
-        String code = String.format("%06d", random.nextInt(1_000_000));
+        String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         redis.opsForValue().set(key, sha256(code), ttlMinutes, TimeUnit.MINUTES);
         redis.delete(ATTEMPT_PREFIX + scope + ":" + target);
 
@@ -103,7 +106,7 @@ public class VerificationCodeService {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(digest.length * 2);
             for (byte b : digest) {
-                sb.append(String.format("%02x", b));
+                sb.append(String.format(Locale.ROOT, "%02x", b));
             }
             return sb.toString();
         } catch (Exception e) {

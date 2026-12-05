@@ -5,14 +5,16 @@ import com.simon.agentcraft.common.result.Result;
 import com.simon.agentcraft.common.utils.JwtUtils;
 import com.simon.agentcraft.entity.SysUser;
 import com.simon.agentcraft.mapper.SysUserMapper;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -20,8 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -37,6 +38,10 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
     private final SysUserMapper sysUserMapper;
     private final JwtUtils jwtUtils;
     private final ObjectMapper objectMapper;
+    private final PasswordEncoder passwordEncoder;
+
+    @Value("${agentcraft.security.cookie-secure:false}")
+    private boolean cookieSecure;
 
     // 常见 OAuth2 属性映射
     private static final String[] EMAIL_KEYS = {"email", "mail", "email_address"};
@@ -66,21 +71,22 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             // 生成 JWT
             String jwt = jwtUtils.generateToken(sysUser.getId(), sysUser.getUsername(), sysUser.getRole());
 
-            // 写入 HttpOnly Cookie
-            Cookie jwtCookie = new Cookie("access_token", jwt);
-            jwtCookie.setHttpOnly(true);
-            jwtCookie.setSecure(request.isSecure());
-            jwtCookie.setPath("/");
-            jwtCookie.setMaxAge(86400); // 1天
-            response.addCookie(jwtCookie);
+            // 写入 HttpOnly Cookie（显式 SameSite，避免依赖浏览器默认值）
+            ResponseCookie jwtCookie = ResponseCookie.from("access_token", jwt)
+                    .httpOnly(true)
+                    .secure(request.isSecure() || cookieSecure)
+                    .path("/")
+                    .maxAge(Duration.ofDays(1))
+                    .sameSite("Lax")
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, jwtCookie.toString());
 
             // 同时返回 JSON 响应（支持前端 AJAX）
             response.setContentType("application/json;charset=UTF-8");
             response.setStatus(200);
 
             java.util.Map<String, Object> result = new java.util.HashMap<>();
-            result.put("token", jwt);
-            result.put("tokenType", "Bearer");
+            // 令牌只放在 HttpOnly Cookie 中，不返回给前端脚本
             result.put("userId", sysUser.getId());
             result.put("username", sysUser.getUsername());
             result.put("role", sysUser.getRole());
@@ -107,14 +113,18 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             // 自动创建用户
             user = new SysUser();
             user.setUsername(username);
-            user.setPassword(java.util.UUID.randomUUID().toString()); // 随机密码，OAuth2 管理
+            // SSO 用户不使用本地密码登录，但仍必须存储 BCrypt 哈希而不是明文
+            user.setPassword(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
             user.setNickname(StringUtils.hasText(name) ? name : username);
             user.setEmail(email);
             user.setAvatar(avatar);
-            user.setRole("USER"); // 默认角色
+            user.setRole("user"); // 默认角色
             user.setStatus(1);
-            // 标记为 SSO 用户
-            user.setPreference("{\"ssoProvider\":\"" + provider + "\",\"ssoSubject\":\"" + username + "\"}");
+            // 标记为 SSO 用户；用 ObjectMapper 生成 JSON，避免用户名/提供商中的引号破坏结构
+            var preference = objectMapper.createObjectNode();
+            preference.put("ssoProvider", provider);
+            preference.put("ssoSubject", username);
+            user.setPreference(preference.toString());
             sysUserMapper.insert(user);
             log.info("OAuth2 用户自动同步创建: username={}, provider={}", username, provider);
         } else {

@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/mcp")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 public class McpConsoleController {
 
     private final McpToolRegistryMapper mcpToolRegistryMapper;

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -29,7 +30,10 @@ public class MinioService {
     private String endpoint;
 
     /**
-     * 初始化 Bucket，并设置公共读策略（允许直接访问 avatar/ 目录）
+     * 初始化 Bucket，并仅对 avatar/ 前缀设置公共读策略。
+     *
+     * <p>知识库原始文档不能随 bucket 一起公开，否则任何拿到 MinIO 地址的人都能绕过应用鉴权下载；
+     * 文档访问统一走 {@link #getFileUrl(String)} 的短期预签名 URL。</p>
      */
     public void initBucket() {
         try {
@@ -39,7 +43,7 @@ public class MinioService {
                 minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
                 log.info("已创建 MinIO Bucket: {}", bucketName);
             }
-            // 设置 bucket 公共读策略，使 avatar 图片可以直接访问
+            // 只公开头像前缀，knowledge/ 等目录保持私有
             String policy = """
                     {
                       "Version": "2012-10-17",
@@ -47,7 +51,7 @@ public class MinioService {
                         "Effect": "Allow",
                         "Principal": {"AWS": ["*"]},
                         "Action": ["s3:GetObject"],
-                        "Resource": ["arn:aws:s3:::%s/*"]
+                        "Resource": ["arn:aws:s3:::%s/avatar/*"]
                       }]
                     }""".formatted(bucketName);
             minioClient.setBucketPolicy(
@@ -76,6 +80,11 @@ public class MinioService {
             String extension = originalName != null && originalName.contains(".")
                     ? originalName.substring(originalName.lastIndexOf('.'))
                     : "";
+            // 扩展名只保留字母数字，避免把路径分隔符/控制字符带进对象键
+            extension = extension.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9.]", "");
+            if (extension.length() > 10) {
+                extension = "";
+            }
             String objectName = directory + "/" + UUID.randomUUID() + extension;
 
             minioClient.putObject(PutObjectArgs.builder()

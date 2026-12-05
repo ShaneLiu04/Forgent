@@ -19,7 +19,8 @@ public class SysAiConfig {
     /** 配置键（全局唯一），如 rag.vector_top_k */
     private String configKey;
 
-    /** 当前配置值（统一字符串存储） */
+    /** 当前配置值（统一字符串存储，可能包含 API Key，禁止进入日志） */
+    @lombok.ToString.Exclude
     private String configValue;
 
     /** 值类型：string / integer / float */

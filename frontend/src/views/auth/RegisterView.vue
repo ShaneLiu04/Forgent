@@ -20,7 +20,7 @@
         <el-input
           v-model="form.password"
           type="password"
-          placeholder="6–20 个字符"
+          placeholder="8–64 个字符"
           autocomplete="new-password"
           show-password
         />
@@ -75,7 +75,7 @@ const rules: FormRules = {
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 20, message: '密码长度为6-20个字符', trigger: 'blur' },
+    { min: 8, max: 64, message: '密码长度为8-64个字符', trigger: 'blur' },
   ],
   confirmPassword: [
     { required: true, message: '请确认密码', trigger: 'blur' },

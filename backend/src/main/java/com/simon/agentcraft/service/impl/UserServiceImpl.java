@@ -18,6 +18,7 @@ import com.simon.agentcraft.entity.dto.UserUpdateDTO;
 import com.simon.agentcraft.entity.vo.LoginVO;
 import com.simon.agentcraft.mapper.SysLoginLogMapper;
 import com.simon.agentcraft.mapper.SysUserMapper;
+import com.simon.agentcraft.security.LoginAttemptService;
 import com.simon.agentcraft.security.TokenRevocationService;
 import com.simon.agentcraft.security.VerificationCodeService;
 import com.simon.agentcraft.service.UserService;
@@ -38,7 +39,9 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import java.time.LocalDateTime;
@@ -58,6 +61,7 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate stringRedisTemplate;
     private final VerificationCodeService verificationCodeService;
     private final TokenRevocationService tokenRevocationService;
+    private final LoginAttemptService loginAttemptService;
 
     @Value("${upload.path:uploads}")
     private String uploadPath;
@@ -69,12 +73,14 @@ public class UserServiceImpl implements UserService {
     private static final Map<String, byte[]> IMAGE_MAGIC = Map.of(
             ".png", new byte[]{(byte) 0x89, 'P', 'N', 'G'},
             ".jpg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF},
-            ".gif", new byte[]{'G', 'I', 'F', '8'},
-            ".webp", new byte[]{'R', 'I', 'F', 'F'}
+            ".gif", new byte[]{'G', 'I', 'F', '8'}
     );
 
     @Override
     public LoginVO login(LoginDTO dto, HttpServletRequest request) {
+        String clientIp = StringUtils.defaultIfBlank(request.getRemoteAddr(), "unknown");
+        loginAttemptService.checkAllowed(dto.getUsername(), clientIp);
+
         SysUser user = sysUserMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>()
                         .eq(SysUser::getUsername, dto.getUsername())
@@ -83,12 +89,20 @@ public class UserServiceImpl implements UserService {
 
         // 用户不存在与密码错误返回同一错误，避免用户名枚举
         if (user == null || !passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
+            loginAttemptService.recordFailure(dto.getUsername(), clientIp);
+            if (user != null) {
+                recordLoginLog(user.getId(), request, 0);
+            }
             throw new BusinessException(ResultCode.USER_PASSWORD_ERROR);
         }
 
-        if (user.getStatus() == 0) {
+        if (Integer.valueOf(0).equals(user.getStatus())) {
+            loginAttemptService.recordFailure(dto.getUsername(), clientIp);
+            recordLoginLog(user.getId(), request, 0);
             throw new BusinessException(ResultCode.USER_DISABLED);
         }
+
+        loginAttemptService.clear(dto.getUsername(), clientIp);
 
         // 更新最后登录时间
         user.setLastLogin(LocalDateTime.now());
@@ -97,7 +111,8 @@ public class UserServiceImpl implements UserService {
         // 记录登录日志
         recordLoginLog(user.getId(), request, 1);
 
-        String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getRole());
+        String role = StringUtils.defaultIfBlank(user.getRole(), "user");
+        String token = jwtUtils.generateToken(user.getId(), user.getUsername(), role);
 
         return LoginVO.builder()
                 .token(token)
@@ -105,7 +120,7 @@ public class UserServiceImpl implements UserService {
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
-                .role(user.getRole())
+                .role(role)
                 .build();
     }
 
@@ -165,7 +180,11 @@ public class UserServiceImpl implements UserService {
     @Override
     public SysUser getCurrentUser() {
         Long userId = getCurrentUserId();
-        return sysUserMapper.selectById(userId);
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.USER_NOT_FOUND);
+        }
+        return user;
     }
 
     @Override
@@ -190,6 +209,7 @@ public class UserServiceImpl implements UserService {
             user.setEmail(dto.getEmail());
         }
         if (StringUtils.isNotBlank(dto.getPreference())) {
+            validatePreference(dto.getPreference());
             user.setPreference(dto.getPreference());
         }
 
@@ -199,6 +219,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void updatePreference(String preference) {
+        validatePreference(preference);
         Long userId = getCurrentUserId();
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
@@ -206,6 +227,12 @@ public class UserServiceImpl implements UserService {
         }
         user.setPreference(preference);
         sysUserMapper.updateById(user);
+    }
+
+    private void validatePreference(String preference) {
+        if (preference != null && preference.length() > 16 * 1024) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "用户偏好内容不能超过 16KB");
+        }
     }
 
     @Override
@@ -232,7 +259,7 @@ public class UserServiceImpl implements UserService {
         user.setPhone(dto.getPhone());
         user.setPhoneVerified(1);
         sysUserMapper.updateById(user);
-        log.info("用户 {} 绑定手机号 {}", user.getUsername(), dto.getPhone());
+        log.info("用户 {} 绑定手机号 {}", user.getUsername(), maskPhone(dto.getPhone()));
     }
 
     @Override
@@ -259,7 +286,7 @@ public class UserServiceImpl implements UserService {
         user.setEmail(dto.getEmail());
         user.setEmailVerified(1);
         sysUserMapper.updateById(user);
-        log.info("用户 {} 绑定邮箱 {}", user.getUsername(), dto.getEmail());
+        log.info("用户 {} 绑定邮箱 {}", user.getUsername(), maskEmail(dto.getEmail()));
     }
 
     @Override
@@ -274,7 +301,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public Page<SysLoginLog> listLoginLogs(Integer current, Integer size) {
         Long userId = getCurrentUserId();
-        Page<SysLoginLog> page = new Page<>(current, size);
+        Page<SysLoginLog> page = new Page<>(Math.max(current, 1), Math.min(Math.max(size, 1), 100));
         LambdaQueryWrapper<SysLoginLog> wrapper = new LambdaQueryWrapper<SysLoginLog>()
                 .eq(SysLoginLog::getUserId, userId)
                 .orderByDesc(SysLoginLog::getLoginTime);
@@ -283,7 +310,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Page<SysUser> listUsers(Integer current, Integer size, String keyword) {
-        Page<SysUser> page = new Page<>(current, size);
+        Page<SysUser> page = new Page<>(Math.max(current, 1), Math.min(Math.max(size, 1), 100));
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getDeleted, 0)
                 .orderByDesc(SysUser::getCreateTime);
@@ -303,6 +330,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void updateUserStatus(Long userId, Integer status) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "用户状态只能为 0 或 1");
+        }
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ResultCode.USER_NOT_FOUND);
@@ -315,11 +345,14 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void updateUserRole(Long userId, String role) {
+        if (StringUtils.isBlank(role) || !Set.of("admin", "user").contains(role.trim().toLowerCase(Locale.ROOT))) {
+            throw new BusinessException(ResultCode.PARAM_ERROR.getCode(), "角色只能为 admin 或 user");
+        }
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ResultCode.USER_NOT_FOUND);
         }
-        user.setRole(role);
+        user.setRole(role.trim().toLowerCase(Locale.ROOT));
         sysUserMapper.updateById(user);
         tokenRevocationService.revokeAllForUser(userId);
     }
@@ -377,7 +410,7 @@ public class UserServiceImpl implements UserService {
     }
 
     static String detectImageExtension(MultipartFile file) {
-        byte[] header = new byte[8];
+        byte[] header = new byte[12];
         int read;
         try (InputStream in = file.getInputStream()) {
             read = in.readNBytes(header, 0, header.length);
@@ -399,6 +432,12 @@ public class UserServiceImpl implements UserService {
             if (match) {
                 return entry.getKey();
             }
+        }
+        // WebP 必须是 RIFF....WEBP，不能只看 RIFF 前缀（AVI/WAV 也以 RIFF 开头）
+        if (read >= 12
+                && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P') {
+            return ".webp";
         }
         return null;
     }
@@ -436,6 +475,34 @@ public class UserServiceImpl implements UserService {
         sysUserMapper.updateById(user);
         tokenRevocationService.revokeAllForUser(user.getId());
         log.info("用户 {} 密码重置成功，已吊销旧令牌", user.getUsername());
+    }
+
+    static String maskPhone(String phone) {
+        if (StringUtils.isBlank(phone)) {
+            return "";
+        }
+        String value = phone.trim();
+        if (value.length() >= 7) {
+            return value.substring(0, 3) + "****" + value.substring(value.length() - 4);
+        }
+        return "****";
+    }
+
+    static String maskEmail(String email) {
+        if (StringUtils.isBlank(email)) {
+            return "";
+        }
+        String value = email.trim();
+        int at = value.indexOf('@');
+        if (at <= 0) {
+            return "****";
+        }
+        String name = value.substring(0, at);
+        String domain = value.substring(at);
+        if (name.length() <= 2) {
+            return name.charAt(0) + "***" + domain;
+        }
+        return name.charAt(0) + "***" + name.charAt(name.length() - 1) + domain;
     }
 
     @Override

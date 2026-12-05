@@ -11,9 +11,11 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Spring Security 用户详情服务实现
@@ -38,18 +40,19 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw new UsernameNotFoundException("用户不存在: " + username);
         }
 
-        if (user.getStatus() == 0) {
+        if (Integer.valueOf(0).equals(user.getStatus())) {
             throw new UsernameNotFoundException("账号已被禁用");
         }
 
         // 加载用户角色和权限
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        // 基础角色
-        authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase()));
+        // 基础角色（历史脏数据缺少角色时按最小权限 user 处理）
+        String baseRole = StringUtils.hasText(user.getRole()) ? user.getRole() : "user";
+        authorities.add(new SimpleGrantedAuthority("ROLE_" + baseRole.toUpperCase(Locale.ROOT)));
         // RBAC 角色
         List<String> roleCodes = roleMapper.selectRoleCodesByUserId(user.getId());
         for (String roleCode : roleCodes) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + roleCode.toUpperCase()));
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + roleCode.toUpperCase(Locale.ROOT)));
         }
 
         return User.builder()

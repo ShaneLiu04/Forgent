@@ -88,6 +88,7 @@ public class SecurityConfig {
     private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
     private final ApiKeyAuthFilter apiKeyAuthFilter;
     private final PasswordEncoder passwordEncoder;
+    private final AllowedOriginsProvider allowedOriginsProvider;
 
     @Value("${agentcraft.security.public-api-docs:false}")
     private boolean publicApiDocs;
@@ -98,14 +99,12 @@ public class SecurityConfig {
     @Value("${agentcraft.security.metrics-token:}")
     private String metricsToken;
 
-    @Value("${agentcraft.security.cors-allowed-origins:${CORS_ALLOWED_ORIGINS:}}")
-    private String corsAllowedOrigins;
-
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           @Qualifier("userDetailsServiceImpl") UserDetailsService userDetailsService,
                           ObjectMapper objectMapper,
                           SsoProperties ssoProperties,
                           PasswordEncoder passwordEncoder,
+                          AllowedOriginsProvider allowedOriginsProvider,
                           @Autowired(required = false) LdapAuthenticationProvider ldapAuthenticationProvider,
                           @Autowired(required = false) OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler,
                           @Autowired(required = false) ApiKeyAuthFilter apiKeyAuthFilter) {
@@ -114,6 +113,7 @@ public class SecurityConfig {
         this.objectMapper = objectMapper;
         this.ssoProperties = ssoProperties;
         this.passwordEncoder = passwordEncoder;
+        this.allowedOriginsProvider = allowedOriginsProvider;
         this.ldapAuthenticationProvider = ldapAuthenticationProvider;
         this.oAuth2AuthenticationSuccessHandler = oAuth2AuthenticationSuccessHandler;
         this.apiKeyAuthFilter = apiKeyAuthFilter;
@@ -248,9 +248,6 @@ public class SecurityConfig {
     }
 
     List<String> allowedOrigins() {
-        if (corsAllowedOrigins == null || corsAllowedOrigins.isBlank()) {
-            return List.of("http://localhost", "http://localhost:5173", "http://127.0.0.1:5173");
-        }
-        return List.of(corsAllowedOrigins.split(",")).stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
+        return allowedOriginsProvider.allowedOrigins();
     }
 }

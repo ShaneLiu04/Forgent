@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * API Key 认证过滤器
@@ -111,7 +112,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         return Arrays.stream(scopes.split(","))
                 .map(String::trim)
                 .filter(StringUtils::hasText)
-                .map(s -> new SimpleGrantedAuthority("SCOPE_" + s.toUpperCase()))
+                .map(s -> new SimpleGrantedAuthority("SCOPE_" + s.toUpperCase(Locale.ROOT)))
                 .toList();
     }
 

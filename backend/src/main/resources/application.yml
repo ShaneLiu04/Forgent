@@ -243,6 +243,8 @@ agentcraft:
     enabled: ${TENANT_ENABLED:false}    # 默认关闭，支持渐进式启用
     default-tenant-id: default
     header-name: X-Tenant-Id
+    # 默认不信任客户端 Header；仅当前置网关会剥离/重写该 Header 时开启
+    allow-header: ${TENANT_ALLOW_HEADER:false}
     domain: agentcraft.com
     white-list-tables: sys_user,sys_ai_config,sys_role,sys_permission,sys_role_permission,sys_user_role,sys_data_permission,sys_login_log,llm_usage_log,llm_budget,planner_evolution_log,subscription,billing_event
   # 数据脱敏引擎配置
@@ -325,6 +327,10 @@ agentcraft:
     metrics-token: ${METRICS_TOKEN:}
     token-revocation:
       enabled: true
+    # 登录失败限流：同一用户名或来源 IP 在窗口内失败达到阈值后短期锁定
+    login:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      lock-minutes: ${LOGIN_LOCK_MINUTES:15}
 
   # 首次启动管理员引导（不再在 SQL 中预置任何账号）
   bootstrap:

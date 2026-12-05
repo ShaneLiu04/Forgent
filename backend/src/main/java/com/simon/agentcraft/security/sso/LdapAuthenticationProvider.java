@@ -24,6 +24,7 @@ import org.springframework.util.StringUtils;
 import javax.naming.directory.Attributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * LDAP / AD 认证提供器
@@ -89,7 +90,7 @@ public class LdapAuthenticationProvider implements AuthenticationProvider {
 
             // 4. 构建 Authentication
             List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + sysUser.getRole().toUpperCase()));
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + sysUser.getRole().toUpperCase(Locale.ROOT)));
 
             UserDetails userDetails = User.builder()
                     .username(sysUser.getUsername())
@@ -132,7 +133,7 @@ public class LdapAuthenticationProvider implements AuthenticationProvider {
             user.setPassword(passwordEncoder.encode(java.util.UUID.randomUUID().toString())); // 随机密码，LDAP 管理
             user.setNickname(StringUtils.hasText(displayName) ? displayName : username);
             user.setEmail(email);
-            user.setRole("USER"); // 默认角色
+            user.setRole("user"); // 默认角色
             user.setStatus(1);
             sysUserMapper.insert(user);
             log.info("LDAP 用户自动同步创建: username={}", username);

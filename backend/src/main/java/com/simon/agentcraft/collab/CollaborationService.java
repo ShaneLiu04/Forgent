@@ -51,6 +51,7 @@ public class CollaborationService {
     public void shutdown() {
         log.info("协作服务关闭，持久化所有房间状态");
         for (CollabRoom room : rooms.values()) {
+            room.stopPersistence();
             persistRoomState(room);
         }
         persistScheduler.shutdown();
@@ -67,16 +68,9 @@ public class CollaborationService {
 
         CollabRoom room = rooms.computeIfAbsent(kbId, k -> {
             log.info("创建协作房间: kbId={}", kbId);
-            CollabRoom newRoom = new CollabRoom(kbId);
-            // 启动定时持久化任务
-            persistScheduler.scheduleAtFixedRate(
-                    () -> persistRoomState(newRoom),
-                    collabProperties.getPersistIntervalSeconds(),
-                    collabProperties.getPersistIntervalSeconds(),
-                    TimeUnit.SECONDS
-            );
-            return newRoom;
+            return new CollabRoom(kbId);
         });
+        room.startPersistence();
 
         room.addUser(userId, session);
         log.info("用户 {} 加入协作房间 {}，当前在线 {} 人", userId, kbId, room.getUserCount());
@@ -99,8 +93,9 @@ public class CollaborationService {
         // 广播用户离开 Awareness
         broadcastAwareness(kbId, buildLeaveAwareness(userId));
 
-        // 如果房间为空，触发持久化
+        // 如果房间为空，触发持久化并停止定时任务，避免空房间永久占用调度器
         if (room.getUserCount() == 0) {
+            room.stopPersistence();
             persistRoomState(room);
             rooms.remove(kbId);
             log.info("协作房间 {} 已清空，移除房间", kbId);
@@ -268,11 +263,30 @@ public class CollaborationService {
         private final AtomicInteger version = new AtomicInteger(1);
         private volatile String lastEditor = "";
         private volatile LocalDateTime lastEditTime = LocalDateTime.now();
-        // Yjs 状态累积缓冲区
-        private final List<byte[]> updateBuffer = Collections.synchronizedList(new ArrayList<>());
+        /** 只保留最新一次 Yjs 更新，避免历史更新数组无限增长 */
+        private volatile byte[] currentState = new byte[0];
+        private volatile ScheduledFuture<?> persistFuture;
 
         CollabRoom(String kbId) {
             this.kbId = kbId;
+        }
+
+        synchronized void startPersistence() {
+            if (persistFuture != null) {
+                return;
+            }
+            persistFuture = persistScheduler.scheduleAtFixedRate(
+                    () -> persistRoomState(this),
+                    collabProperties.getPersistIntervalSeconds(),
+                    collabProperties.getPersistIntervalSeconds(),
+                    TimeUnit.SECONDS);
+        }
+
+        synchronized void stopPersistence() {
+            if (persistFuture != null) {
+                persistFuture.cancel(false);
+                persistFuture = null;
+            }
         }
 
         String getKbId() {
@@ -305,18 +319,13 @@ public class CollaborationService {
         }
 
         void mergeUpdate(byte[] update) {
-            updateBuffer.add(update);
+            // 当前实现保存最近一次更新作为快照；真正的 Yjs 合并应在客户端/协议层完成
+            this.currentState = update.clone();
             version.incrementAndGet();
         }
 
         byte[] getCurrentState() {
-            // 返回所有更新的合并表示（实际应与 Yjs 状态合并）
-            // 简化实现：返回最后一个更新或空
-            if (updateBuffer.isEmpty()) {
-                return new byte[0];
-            }
-            // 返回最后一条更新作为当前状态快照
-            return updateBuffer.get(updateBuffer.size() - 1);
+            return currentState;
         }
 
         void updateLastEditTime() {

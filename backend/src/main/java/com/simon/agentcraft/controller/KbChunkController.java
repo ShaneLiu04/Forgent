@@ -12,6 +12,7 @@ import com.simon.agentcraft.service.rag.BM25Retriever;
 import com.simon.agentcraft.service.rag.RetrievedChunk;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/kb/chunks")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 public class KbChunkController {
 
     private final KbChunkMapper kbChunkMapper;
@@ -46,7 +48,7 @@ public class KbChunkController {
             return Result.error("知识库不存在");
         }
 
-        Page<KbChunk> pageObj = new Page<>(page, size);
+        Page<KbChunk> pageObj = new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 100));
         kbChunkMapper.selectPage(pageObj, new LambdaQueryWrapper<KbChunk>()
                 .eq(KbChunk::getKbId, kbId)
                 .orderByAsc(KbChunk::getChunkIndex));
@@ -84,6 +86,9 @@ public class KbChunkController {
 
         if (keyword == null || keyword.isBlank()) {
             return Result.error("关键词不能为空");
+        }
+        if (keyword.length() > 200) {
+            return Result.error("关键词长度不能超过 200");
         }
 
         List<RetrievedChunk> hits = bm25Retriever.retrieve(keyword.trim(), null, List.of(kbId), 50);

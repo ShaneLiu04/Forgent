@@ -90,7 +90,7 @@ const app = {
         ${read ? '<span class="read-badge">✓ 已读</span>' : ''}
       </div>
       <h3><a href="article.html?id=${a.id}">${this.escapeHtml(a.titleZh || a.titleEn || '无标题')}</a></h3>
-      <div class="meta">${this.escapeHtml(a.author || '未知作者')} · ${a.publishDate || ''} · ${a.readingTimeMinutes || 0} 分钟</div>
+      <div class="meta">${this.escapeHtml(a.author || '未知作者')} · ${this.escapeHtml(String(a.publishDate || ''))} · ${Number(a.readingTimeMinutes) || 0} 分钟</div>
       <div class="summary">${this.escapeHtml(a.summaryZh || '')}</div>
       <div class="tags">${tags}</div>
     </article>`;
@@ -181,13 +181,13 @@ const app = {
       <div class="article-header">
         <span class="source-badge">${this.escapeHtml(meta.sourceDisplayName || meta.source || '未知')}</span>
         <h1>${this.escapeHtml(article.titleZh || article.titleEn || '无标题')}</h1>
-        <div class="article-meta">${this.escapeHtml(article.author || '未知作者')} · ${article.publishDate || ''} · ${article.readingTimeMinutes || 0} 分钟</div>
+        <div class="article-meta">${this.escapeHtml(article.author || '未知作者')} · ${this.escapeHtml(String(article.publishDate || ''))} · ${Number(article.readingTimeMinutes) || 0} 分钟</div>
         <div class="tags">${tags}</div>
       </div>
       <div class="article-body">${this.mdToHtml(article.contentZh || '')}</div>
       <div class="read-nav">
         <a id="prev-article" href="#">← 上一篇</a>
-        <a href="${article.originalUrl || '#'}" target="_blank" rel="noopener">原文链接 ↗</a>
+        <a href="${this.escapeHtml(this.safeUrl(article.originalUrl))}" target="_blank" rel="noopener">原文链接 ↗</a>
         <a id="next-article" href="#">下一篇 →</a>
       </div>
     `;
@@ -254,12 +254,27 @@ const app = {
       .replace(/\*(.*?)\*/g, '<em>$1</em>')
       .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2" loading="lazy">')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g,
+        (_m, text, url) => `<a href="${this.escapeHtml(this.safeUrl(url))}" target="_blank" rel="noopener">${text}</a>`)
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g,
+        (_m, alt, url) => `<img alt="${alt}" src="${this.escapeHtml(this.safeUrl(url))}" loading="lazy">`)
       .replace(/^\s*[-*] (.*$)/gim, '<li>$1</li>')
       .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
       .replace(/\n/g, '<br>');
     return html;
+  },
+
+  safeUrl(url) {
+    if (!url) return '#';
+    try {
+      const parsed = new URL(String(url), window.location.href);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href;
+      }
+    } catch (e) {
+      // 非法 URL 继续回退为 #
+    }
+    return '#';
   },
 
   escapeHtml(text) {

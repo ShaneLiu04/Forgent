@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
@@ -85,6 +86,13 @@ export async function writeEnv(values: EnvValues): Promise<boolean> {
   const existing = await readEnv()
   const merged = { ...existing, ...values }
 
+  // 防止换行注入伪造成额外的环境变量行
+  for (const [key, value] of Object.entries(merged)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || /[\r\n]/.test(String(value))) {
+      return false
+    }
+  }
+
   const knownKeys = new Set(ENV_FIELDS.map((f) => f.key))
   const knownLines = ENV_FIELDS.map((field) => {
     const value = merged[field.key] ?? ''
@@ -116,7 +124,15 @@ export async function writeEnv(values: EnvValues): Promise<boolean> {
 }
 
 export function validateEnv(values: EnvValues): string[] {
+  if (!values || typeof values !== 'object') {
+    return ['环境变量参数错误']
+  }
   const errors: string[] = []
+  for (const [key, value] of Object.entries(values)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || /[\r\n]/.test(String(value))) {
+      errors.push(`${key} 包含非法字符`)
+    }
+  }
   for (const field of ENV_FIELDS) {
     if (!field.required) continue
     const value = values[field.key]
@@ -132,11 +148,6 @@ export function validateEnv(values: EnvValues): string[] {
 }
 
 export function generateJwtSecret(): string {
-  const chars =
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*-_=+'
-  let secret = ''
-  for (let i = 0; i < 48; i++) {
-    secret += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return secret
+  // 使用操作系统 CSPRNG，避免 Math.random 的可预测性
+  return randomBytes(48).toString('base64url')
 }
